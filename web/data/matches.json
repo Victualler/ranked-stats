@@ -1,6 +1,500 @@
 [
   {
     "gc": {
+      "match_id": 9089523152,
+      "unix_time": 1794650972,
+      "hero_id": 103,
+      "start_mmr": 4012,
+      "rank_change": 26,
+      "is_calibration": false,
+      "win": true
+    },
+    "opendota": {
+      "duration": 4277,
+      "radiant_score": 66,
+      "dire_score": 46,
+      "level": 29,
+      "kills": 4,
+      "deaths": 10,
+      "assists": 40,
+      "last_hits": 116,
+      "denies": 4,
+      "net_worth": 24098,
+      "gold_per_min": 423,
+      "xp_per_min": 795,
+      "players": [
+        {
+          "account_id": 217526515,
+          "hero_id": 50,
+          "isRadiant": true,
+          "items": [
+            229,
+            254,
+            269,
+            231,
+            232,
+            60
+          ],
+          "backpack": [
+            61,
+            0,
+            0
+          ],
+          "neutral_item": 1642,
+          "aghanims_scepter": 0,
+          "aghanims_shard": 1,
+          "moonshard": 0
+        },
+        {
+          "account_id": 1213981031,
+          "hero_id": 74,
+          "isRadiant": true,
+          "items": [
+            96,
+            206,
+            110,
+            116,
+            48,
+            235
+          ],
+          "backpack": [
+            0,
+            0,
+            0
+          ],
+          "neutral_item": 370,
+          "aghanims_scepter": 1,
+          "aghanims_shard": 1,
+          "moonshard": 0
+        },
+        {
+          "account_id": 301680993,
+          "hero_id": 96,
+          "isRadiant": true,
+          "items": [
+            600,
+            114,
+            1856,
+            119,
+            154,
+            114
+          ],
+          "backpack": [
+            0,
+            0,
+            0
+          ],
+          "neutral_item": 377,
+          "aghanims_scepter": 1,
+          "aghanims_shard": 1,
+          "moonshard": 0
+        },
+        {
+          "account_id": 203811305,
+          "hero_id": 6,
+          "isRadiant": true,
+          "items": [
+            116,
+            263,
+            147,
+            156,
+            139,
+            220
+          ],
+          "backpack": [
+            188,
+            141,
+            0
+          ],
+          "neutral_item": 292,
+          "aghanims_scepter": 1,
+          "aghanims_shard": 1,
+          "moonshard": 1
+        },
+        {
+          "account_id": 1163162866,
+          "hero_id": 103,
+          "isRadiant": true,
+          "items": [
+            108,
+            96,
+            100,
+            931,
+            43,
+            40
+          ],
+          "backpack": [
+            188,
+            0,
+            4206
+          ],
+          "neutral_item": 1642,
+          "aghanims_scepter": 0,
+          "aghanims_shard": 1,
+          "moonshard": 0
+        },
+        {
+          "account_id": 797176745,
+          "hero_id": 7,
+          "isRadiant": false,
+          "items": [
+            0,
+            180,
+            116,
+            235,
+            277,
+            1
+          ],
+          "backpack": [
+            0,
+            0,
+            0
+          ],
+          "neutral_item": 1864,
+          "aghanims_scepter": 1,
+          "aghanims_shard": 1,
+          "moonshard": 0
+        },
+        {
+          "account_id": 372211910,
+          "hero_id": 1,
+          "isRadiant": false,
+          "items": [
+            160,
+            145,
+            135,
+            147,
+            208,
+            1097
+          ],
+          "backpack": [
+            0,
+            0,
+            0
+          ],
+          "neutral_item": 837,
+          "aghanims_scepter": 1,
+          "aghanims_shard": 1,
+          "moonshard": 1
+        },
+        {
+          "account_id": 906829203,
+          "hero_id": 105,
+          "isRadiant": false,
+          "items": [
+            176,
+            58,
+            214,
+            235,
+            254,
+            232
+          ],
+          "backpack": [
+            95,
+            0,
+            0
+          ],
+          "neutral_item": 370,
+          "aghanims_scepter": 0,
+          "aghanims_shard": 1,
+          "moonshard": 0
+        },
+        {
+          "account_id": 220414531,
+          "hero_id": 27,
+          "isRadiant": false,
+          "items": [
+            1,
+            40,
+            110,
+            180,
+            1804,
+            232
+          ],
+          "backpack": [
+            42,
+            0,
+            0
+          ],
+          "neutral_item": 371,
+          "aghanims_scepter": 1,
+          "aghanims_shard": 1,
+          "moonshard": 0
+        },
+        {
+          "account_id": 281444848,
+          "hero_id": 46,
+          "isRadiant": false,
+          "items": [
+            263,
+            135,
+            249,
+            603,
+            141,
+            168
+          ],
+          "backpack": [
+            0,
+            0,
+            0
+          ],
+          "neutral_item": 292,
+          "aghanims_scepter": 1,
+          "aghanims_shard": 1,
+          "moonshard": 1
+        }
+      ]
+    }
+  },
+  {
+    "gc": {
+      "match_id": 9089399322,
+      "unix_time": 1794643676,
+      "hero_id": 103,
+      "start_mmr": 3989,
+      "rank_change": 23,
+      "is_calibration": false,
+      "win": true
+    },
+    "opendota": {
+      "duration": 2291,
+      "radiant_score": 52,
+      "dire_score": 20,
+      "level": 21,
+      "kills": 5,
+      "deaths": 3,
+      "assists": 28,
+      "last_hits": 33,
+      "denies": 0,
+      "net_worth": 12214,
+      "gold_per_min": 360,
+      "xp_per_min": 642,
+      "players": [
+        {
+          "account_id": 87187924,
+          "hero_id": 67,
+          "isRadiant": true,
+          "items": [
+            160,
+            147,
+            267,
+            127,
+            139,
+            63
+          ],
+          "backpack": [
+            0,
+            0,
+            0
+          ],
+          "neutral_item": 574,
+          "aghanims_scepter": 0,
+          "aghanims_shard": 0,
+          "moonshard": 0
+        },
+        {
+          "account_id": 1163162866,
+          "hero_id": 103,
+          "isRadiant": true,
+          "items": [
+            244,
+            40,
+            100,
+            931,
+            218,
+            0
+          ],
+          "backpack": [
+            188,
+            0,
+            0
+          ],
+          "neutral_item": 585,
+          "aghanims_scepter": 0,
+          "aghanims_shard": 0,
+          "moonshard": 0
+        },
+        {
+          "account_id": 1254876381,
+          "hero_id": 84,
+          "isRadiant": true,
+          "items": [
+            65,
+            108,
+            1,
+            63,
+            939,
+            116
+          ],
+          "backpack": [
+            0,
+            0,
+            0
+          ],
+          "neutral_item": 1605,
+          "aghanims_scepter": 0,
+          "aghanims_shard": 0,
+          "moonshard": 0
+        },
+        {
+          "account_id": 196620691,
+          "hero_id": 55,
+          "isRadiant": true,
+          "items": [
+            96,
+            1,
+            226,
+            102,
+            164,
+            119
+          ],
+          "backpack": [
+            0,
+            0,
+            0
+          ],
+          "neutral_item": 1604,
+          "aghanims_scepter": 0,
+          "aghanims_shard": 1,
+          "moonshard": 0
+        },
+        {
+          "account_id": 74556484,
+          "hero_id": 9,
+          "isRadiant": true,
+          "items": [
+            206,
+            36,
+            37,
+            108,
+            29,
+            40
+          ],
+          "backpack": [
+            0,
+            0,
+            0
+          ],
+          "neutral_item": 2097,
+          "aghanims_scepter": 0,
+          "aghanims_shard": 1,
+          "moonshard": 0
+        },
+        {
+          "account_id": 1301163269,
+          "hero_id": 32,
+          "isRadiant": false,
+          "items": [
+            63,
+            147,
+            143,
+            75,
+            1097,
+            36
+          ],
+          "backpack": [
+            0,
+            0,
+            0
+          ],
+          "neutral_item": 2097,
+          "aghanims_scepter": 0,
+          "aghanims_shard": 0,
+          "moonshard": 0
+        },
+        {
+          "account_id": 1366245372,
+          "hero_id": 14,
+          "isRadiant": false,
+          "items": [
+            218,
+            36,
+            254,
+            214,
+            188,
+            1
+          ],
+          "backpack": [
+            0,
+            0,
+            0
+          ],
+          "neutral_item": 1638,
+          "aghanims_scepter": 0,
+          "aghanims_shard": 0,
+          "moonshard": 0
+        },
+        {
+          "account_id": 235743213,
+          "hero_id": 36,
+          "isRadiant": false,
+          "items": [
+            137,
+            226,
+            36,
+            73,
+            29,
+            1854
+          ],
+          "backpack": [
+            113,
+            0,
+            0
+          ],
+          "neutral_item": 585,
+          "aghanims_scepter": 0,
+          "aghanims_shard": 1,
+          "moonshard": 0
+        },
+        {
+          "account_id": 909567749,
+          "hero_id": 56,
+          "isRadiant": false,
+          "items": [
+            36,
+            236,
+            168,
+            180,
+            67,
+            5
+          ],
+          "backpack": [
+            40,
+            4206,
+            244
+          ],
+          "neutral_item": 1601,
+          "aghanims_scepter": 0,
+          "aghanims_shard": 1,
+          "moonshard": 0
+        },
+        {
+          "account_id": 966393144,
+          "hero_id": 39,
+          "isRadiant": false,
+          "items": [
+            178,
+            116,
+            108,
+            121,
+            36,
+            63
+          ],
+          "backpack": [
+            0,
+            0,
+            0
+          ],
+          "neutral_item": 1859,
+          "aghanims_scepter": 0,
+          "aghanims_shard": 1,
+          "moonshard": 0
+        }
+      ]
+    }
+  },
+  {
+    "gc": {
       "match_id": 9088571878,
       "unix_time": 1794589644,
       "hero_id": 103,
