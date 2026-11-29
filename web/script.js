@@ -28,9 +28,9 @@ async function init() {
     const [heroesRes, itemsRes, profileRes, steamProfileRes, matchesRes] = await Promise.all([
       fetch("constants/heroes.json"),
       fetch("constants/items.json"),
-      fetch("data/profile.json"),
-      fetch("data/steam_profile.json").catch(() => null),
-      fetch("data/matches.json")
+      fetch("data/profile.json", { cache: "no-cache" }),
+      fetch("data/steam_profile.json", { cache: "no-cache" }).catch(() => null),
+      fetch("data/matches.json", { cache: "no-cache" })
     ]);
 
     heroesMap = await heroesRes.json();

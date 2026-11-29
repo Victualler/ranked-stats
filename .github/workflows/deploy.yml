@@ -38,6 +38,14 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
+      - name: Cache-bust CSS and JS by content hash
+        run: |
+          CSS_HASH=$(sha256sum web/style.css | cut -c1-8)
+          JS_HASH=$(sha256sum web/script.js | cut -c1-8)
+          sed -i "s|href=\"style.css\"|href=\"style.css?v=${CSS_HASH}\"|" web/index.html
+          sed -i "s|src=\"script.js\"|src=\"script.js?v=${JS_HASH}\"|" web/index.html
+          echo "Stamped assets: style.css?v=${CSS_HASH}, script.js?v=${JS_HASH}"
+
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v4
         with:
