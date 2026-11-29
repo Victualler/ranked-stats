@@ -55,17 +55,24 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          for i in $(seq 1 12); do
+          CONSECUTIVE=0
+          for i in $(seq 1 18); do
             COUNT=$(gh api "repos/${{ github.repository }}/actions/runs/${{ github.run_id }}/artifacts" \
               --jq '[.artifacts[] | select(.name == "github-pages")] | length')
             if [ "$COUNT" -gt 0 ]; then
-              echo "Artifact 'github-pages' indexed and ready (attempt $i)."
-              exit 0
+              CONSECUTIVE=$((CONSECUTIVE + 1))
+              echo "Artifact 'github-pages' visible (attempt $i/18, consecutive $CONSECUTIVE/3)."
+              if [ "$CONSECUTIVE" -ge 3 ]; then
+                echo "Artifact metadata stabilized across replicas."
+                exit 0
+              fi
+            else
+              CONSECUTIVE=0
+              echo "Artifact not indexed yet (attempt $i/18)."
             fi
-            echo "Artifact not indexed yet (attempt $i/12). Retrying in 5s..."
             sleep 5
           done
-          echo "Timed out waiting for artifact metadata after 60s."
+          echo "Timed out waiting for artifact metadata after 90s."
           exit 1
 
       - name: Deploy to GitHub Pages

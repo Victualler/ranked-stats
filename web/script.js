@@ -109,19 +109,7 @@ function renderProfile() {
   // Profile text details
   document.getElementById("rank-name-label").textContent = profile.rank_name || "Uncalibrated";
   document.getElementById("profile-account-id").textContent = profile.account_id ? `ID: ${profile.account_id}` : "Anonymous";
-  document.getElementById("profile-badge-points").textContent = profile.badge_points ? numberFormatter.format(profile.badge_points) : "—";
-  document.getElementById("profile-lifetime-games").textContent = profile.lifetime_games ? numberFormatter.format(profile.lifetime_games) : "—";
   document.getElementById("profile-tracked-matches").textContent = numberFormatter.format(allMatches.length);
-
-  // Status badge
-  const statusEl = document.getElementById("profile-status");
-  if (rankTier > 0) {
-    statusEl.textContent = "Calibrated";
-    statusEl.className = "badge status-badge";
-  } else {
-    statusEl.textContent = "Calibrating";
-    statusEl.className = "badge status-badge uncalibrated";
-  }
 
   // Latest MMR from matches history
   const latestMmrMatch = allMatches.find(m => m.gc && m.gc.start_mmr != null && !m.gc.is_calibration);

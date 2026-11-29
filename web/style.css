@@ -137,30 +137,6 @@ body {
   padding: 20px;
 }
 
-/* Status Badges */
-.badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 8px;
-  border-radius: 4px;
-  font-size: 11px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.status-badge {
-  background: rgba(46, 204, 113, 0.12);
-  color: #2ecc71;
-  border: 1px solid rgba(46, 204, 113, 0.3);
-}
-
-.status-badge.uncalibrated {
-  background: rgba(245, 158, 11, 0.12);
-  color: var(--accent-gold);
-  border-color: rgba(245, 158, 11, 0.3);
-}
-
 /* ==========================================================================
    Component 1: Profile Info & Card of the Day
    ========================================================================== */
@@ -257,9 +233,9 @@ body {
 
 .profile-metrics-list {
   display: grid;
-  grid-template-columns: repeat(2, minmax(150px, 1fr));
-  gap: 10px;
-  width: 360px;
+  grid-template-columns: repeat(2, minmax(145px, 1fr));
+  gap: 12px;
+  width: 340px;
   max-width: 100%;
 }
 
@@ -267,10 +243,10 @@ body {
   background: #0f131a;
   border: 1px solid var(--border-subtle);
   border-radius: 6px;
-  padding: 10px 14px;
+  padding: 14px 16px;
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 4px;
 }
 
 /* Card of the Day Inset Panel */
@@ -285,14 +261,14 @@ body {
   display: flex;
   align-items: center;
   gap: 16px;
-  min-height: 118px;
+  min-height: 88px;
 }
 
 .cotd-art-wrap {
   width: 84px;
   height: 84px;
   flex-shrink: 0;
-  border-radius: 6px;
+  border-radius: 0;
   overflow: hidden;
   border: 1px solid var(--border-color);
   background: #0b0e14;
@@ -678,7 +654,7 @@ body {
 .hero-card-img {
   width: 52px;
   height: 30px;
-  border-radius: 3px;
+  border-radius: 0;
   object-fit: cover;
   background: #000;
   flex-shrink: 0;
@@ -753,7 +729,7 @@ body {
 .chart-tip-hero-img {
   width: 28px;
   height: 16px;
-  border-radius: 2px;
+  border-radius: 0;
   object-fit: cover;
 }
 
@@ -1070,7 +1046,7 @@ td.col-timestamp {
 .hero-portrait {
   width: 56px;
   height: 32px;
-  border-radius: 2px;
+  border-radius: 0;
   display: block;
   margin: 0 auto;
   object-fit: cover;
@@ -1128,7 +1104,7 @@ td.col-duration {
 .draft-icon {
   width: 24px;
   height: 24px;
-  border-radius: 2px;
+  border-radius: 0;
   cursor: pointer;
   display: block;
   background-color: #000;
@@ -1333,7 +1309,7 @@ th.col-items {
   height: 31px;
   background: #11141a;
   border: 1px solid var(--border-color);
-  border-radius: 2px;
+  border-radius: 0;
   overflow: hidden;
   display: flex;
   align-items: center;
@@ -1536,7 +1512,7 @@ th.col-items {
 .player-card-hero-img {
   width: 51px;
   height: 29px;
-  border-radius: 2px;
+  border-radius: 0;
   object-fit: cover;
   background-color: #000;
   flex-shrink: 0;
@@ -1681,7 +1657,7 @@ th.col-items {
   height: 28px;
   background: #11141a;
   border: 1px solid var(--border-color);
-  border-radius: 2px;
+  border-radius: 0;
   overflow: hidden;
   display: flex;
   align-items: center;
