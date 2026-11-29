@@ -57,6 +57,9 @@ body {
    Global Site Header (Full-width, constant across all pages)
    ========================================================================== */
 .site-header {
+  position: sticky;
+  top: 0;
+  z-index: 1000;
   width: 100%;
   background-color: var(--header-bg);
   border-bottom: 1px solid var(--border-color);
@@ -82,69 +85,6 @@ body {
   outline: none;
   user-select: none;
   transition: none;
-}
-
-/* ==========================================================================
-   Hero Banner / Navigation to Matches
-   ========================================================================== */
-.hero-banner {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  background: linear-gradient(135deg, rgba(21, 25, 33, 0.95) 0%, rgba(13, 16, 21, 0.98) 100%);
-  border: 1px solid var(--border-color);
-  border-radius: 8px;
-  padding: 24px 28px;
-  margin-bottom: 24px;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
-  gap: 20px;
-}
-
-.hero-title {
-  margin: 0 0 6px 0;
-  font-size: 20px;
-  font-weight: 700;
-  color: #fff;
-  letter-spacing: -0.2px;
-}
-
-.hero-subtitle {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 13px;
-}
-
-.btn-cta {
-  display: inline-flex;
-  align-items: center;
-  gap: 10px;
-  background: #1b2230;
-  border: 1px solid #323d50;
-  color: #fff;
-  text-decoration: none;
-  font-size: 13px;
-  font-weight: 600;
-  padding: 10px 18px;
-  border-radius: 6px;
-  white-space: nowrap;
-  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
-}
-
-.btn-cta:hover {
-  background: #252e42;
-  border-color: var(--accent-blue);
-  color: var(--accent-blue);
-  transform: translateY(-1px);
-  box-shadow: 0 4px 14px rgba(88, 166, 255, 0.2);
-}
-
-.btn-arrow {
-  transition: transform 0.2s ease;
-}
-
-.btn-cta:hover .btn-arrow {
-  transform: translateX(3px);
 }
 
 /* ==========================================================================
@@ -222,7 +162,7 @@ body {
 }
 
 /* ==========================================================================
-   Component 1: Profile Info
+   Component 1: Profile Info & Card of the Day
    ========================================================================== */
 .profile-body {
   display: flex;
@@ -236,12 +176,14 @@ body {
   display: flex;
   align-items: center;
   gap: 16px;
+  min-width: 240px;
 }
 
 .rank-badge-wrapper {
   position: relative;
   width: 88px;
   height: 88px;
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -274,11 +216,37 @@ body {
   gap: 3px;
 }
 
-.rank-title {
+.steam-name-link {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
   font-size: 20px;
   font-weight: 700;
   color: #fff;
-  letter-spacing: -0.2px;
+  letter-spacing: 0.4px;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.steam-name-link:hover {
+  color: var(--accent-blue);
+}
+
+.steam-ext-arrow {
+  font-size: 13px;
+  color: var(--text-muted);
+  transition: color 0.15s ease, transform 0.15s ease;
+}
+
+.steam-name-link:hover .steam-ext-arrow {
+  color: var(--accent-blue);
+  transform: translate(1px, -1px);
+}
+
+.rank-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-main);
 }
 
 .rank-sub {
@@ -289,20 +257,109 @@ body {
 
 .profile-metrics-list {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 14px;
-  flex: 1;
-  max-width: 720px;
+  grid-template-columns: repeat(2, minmax(150px, 1fr));
+  gap: 10px;
+  width: 360px;
+  max-width: 100%;
 }
 
 .profile-metric-box {
   background: #0f131a;
   border: 1px solid var(--border-subtle);
   border-radius: 6px;
-  padding: 12px 14px;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+/* Card of the Day Inset Panel */
+.cotd-card {
+  flex: 1;
+  min-width: 340px;
+  max-width: 560px;
+  background: #0f131a;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 118px;
+}
+
+.cotd-art-wrap {
+  width: 84px;
+  height: 84px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  background: #0b0e14;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cotd-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cotd-art-placeholder {
+  font-family: var(--font-mono);
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-dim);
+  user-select: none;
+}
+
+.cotd-info {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.cotd-header-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cotd-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+  color: var(--accent-blue);
+}
+
+.cotd-name {
+  font-size: 16px;
+  font-weight: 700;
+  color: #fff;
+  line-height: 1.25;
+}
+
+.cotd-name.muted {
+  color: var(--text-muted);
+}
+
+.cotd-description {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--text-main);
+  white-space: pre-line;
+  word-break: break-word;
+}
+
+.cotd-description.muted {
+  color: var(--text-muted);
+  font-style: italic;
 }
 
 .metric-label {
@@ -715,18 +772,22 @@ body {
 /* ==========================================================================
    Responsive Adaptations
    ========================================================================== */
+@media (max-width: 1180px) {
+  .cotd-card {
+    max-width: 100%;
+    flex-basis: 100%;
+  }
+}
+
 @media (max-width: 992px) {
   .profile-metrics-list {
+    width: auto;
+    flex: 1;
     grid-template-columns: repeat(2, 1fr);
   }
 
   .stats-row {
     grid-template-columns: 1fr;
-  }
-
-  .hero-banner {
-    flex-direction: column;
-    align-items: flex-start;
   }
 }
 
@@ -739,6 +800,12 @@ body {
     flex-direction: column;
     align-items: flex-start;
   }
+
+  .profile-metrics-list,
+  .cotd-card {
+    width: 100%;
+    min-width: 0;
+  }
 }
 
 /* ==========================================================================
@@ -750,6 +817,7 @@ body {
    ========================================================================== */
 .matches-section {
   margin-top: 36px;
+  scroll-margin-top: 64px;
   display: flex;
   flex-direction: column;
 }

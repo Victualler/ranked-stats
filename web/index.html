@@ -15,27 +15,13 @@
 
   <div class="layout">
 
-    <!-- Header Banner & Navigation to Matches -->
-    <header class="hero-banner">
-      <div class="hero-content">
-        <h1 class="hero-title">Ranked Performance Dashboard</h1>
-        <p class="hero-subtitle">MMR progression, comprehensive combat metrics, and historical ranked archive.</p>
-      </div>
-      <div class="hero-action">
-        <a href="matches/index.html" class="btn-cta">
-          <span>View Match History</span>
-          <span class="btn-arrow">&rarr;</span>
-        </a>
-      </div>
-    </header>
-
     <main class="dashboard-grid">
       <!-- Component 1: Profile Info -->
       <section id="profile-component" class="dashboard-card profile-card">
         <div class="card-header">
           <div class="card-header-titles">
             <h2 class="card-title">Profile Info</h2>
-            <span class="card-subtitle">Player identity & rank status</span>
+            <span class="card-subtitle">Steam profile, rank status & Card of the Day</span>
           </div>
           <span class="badge status-badge" id="profile-status">Loading...</span>
         </div>
@@ -46,6 +32,10 @@
               <img id="rank-star-img" class="rank-badge-star hidden" src="" alt="Rank Star">
             </div>
             <div class="rank-info-text">
+              <a id="steam-profile-link" class="steam-name-link" href="https://steamcommunity.com/profiles/76561199123428594" target="_blank" rel="noopener">
+                <span>VITTLES</span>
+                <span class="steam-ext-arrow" aria-hidden="true">&#8599;</span>
+              </a>
               <div class="rank-title" id="rank-name-label">Uncalibrated</div>
               <div class="rank-sub" id="profile-account-id">ID: —</div>
             </div>
@@ -67,6 +57,20 @@
             <div class="profile-metric-box">
               <span class="metric-label">Tracked Matches</span>
               <span class="metric-num" id="profile-tracked-matches">—</span>
+            </div>
+          </div>
+
+          <div class="cotd-card" id="cotd-card">
+            <div class="cotd-art-wrap">
+              <img id="cotd-avatar" class="cotd-art hidden" src="" alt="Card of the Day">
+              <div id="cotd-art-placeholder" class="cotd-art-placeholder" aria-hidden="true">?</div>
+            </div>
+            <div class="cotd-info">
+              <div class="cotd-header-row">
+                <span class="cotd-eyebrow">Card of the Day</span>
+              </div>
+              <div class="cotd-name" id="cotd-name">Awaiting sync</div>
+              <div class="cotd-description" id="cotd-description">Run stats-sync to pull today's Slay the Spire card from Steam.</div>
             </div>
           </div>
         </div>

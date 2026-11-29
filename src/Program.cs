@@ -10,6 +10,8 @@ using System.Threading.Tasks;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using SteamKit2;
 using SteamKit2.Authentication;
 using SteamKit2.Internal;
@@ -25,6 +27,7 @@ class Program {
     const int APPID = 570; // Dota 2 AppID
     const string OUTPUT_FILE = "web/data/matches.json";
     const string PROFILE_FILE = "web/data/profile.json";
+    const string STEAM_PROFILE_FILE = "web/data/steam_profile.json";
     const string HEROES_FILE = "web/constants/heroes.json";
     const string ITEMS_FILE = "web/constants/items.json";
 
@@ -42,6 +45,7 @@ class Program {
     static string refreshToken = string.Empty;
     static string sharedSecret = string.Empty;
     static uint myAccountId = 0;
+    static ulong mySteamId64 = 0;
 
     static AmazonSimpleSystemsManagementClient? ssmClient;
     static string ssmParamName = "/spr_steam/secrets";
@@ -242,6 +246,9 @@ class Program {
         } else {
             Console.WriteLine("No new matches or pending OpenDota records to update. JSON file remains up to date.");
         }
+
+        // 8. Sync public Steam Community profile (Card of the Day)
+        await SyncSteamProfileAsync(mySteamId64, myAccountId, STEAM_PROFILE_FILE);
 
         return 0;
     }
@@ -679,6 +686,7 @@ class Program {
         }
 
         myAccountId = steamUser.SteamID?.AccountID ?? 0;
+        mySteamId64 = steamUser.SteamID?.ConvertToUInt64() ?? 0;
         Console.WriteLine("Logged in! Launching Dota 2 session...");
         LaunchDotaSession();
     }
@@ -1004,15 +1012,18 @@ class Program {
         }
     }
 
-    static void SaveMatchesToJson(List<MatchEntry> records, string path) {
+    static void SaveJsonAtomic<T>(T data, string path) {
         var options = new JsonSerializerOptions {
             WriteIndented = true
         };
-        string json = JsonSerializer.Serialize(records, options);
+        string json = JsonSerializer.Serialize(data, options);
         string tempFile = path + ".tmp";
         File.WriteAllText(tempFile, json);
         File.Move(tempFile, path, overwrite: true);
     }
+
+    static void SaveMatchesToJson(List<MatchEntry> records, string path) =>
+        SaveJsonAtomic(records, path);
 
     static List<ProfileBadgeMilestone> LoadExistingProfileTimeline(string path) {
         if (!File.Exists(path)) return new List<ProfileBadgeMilestone>();
@@ -1031,14 +1042,111 @@ class Program {
         }
     }
 
-    static void SaveProfileTimelineToJson(List<ProfileBadgeMilestone> timeline, string path) {
-        var options = new JsonSerializerOptions {
-            WriteIndented = true
-        };
-        string json = JsonSerializer.Serialize(timeline, options);
-        string tempFile = path + ".tmp";
-        File.WriteAllText(tempFile, json);
-        File.Move(tempFile, path, overwrite: true);
+    static void SaveProfileTimelineToJson(List<ProfileBadgeMilestone> timeline, string path) =>
+        SaveJsonAtomic(timeline, path);
+
+    // -----------------------------------------------------------------------------------------
+    // Steam Community Profile Sync (Card of the Day)
+    // -----------------------------------------------------------------------------------------
+
+    static async Task SyncSteamProfileAsync(ulong steamId64, uint accountId, string outputPath) {
+        if (steamId64 == 0 && accountId != 0) {
+            steamId64 = 76561197960265728UL + accountId;
+        }
+        if (steamId64 == 0) {
+            Console.WriteLine("[Steam Profile] Skipping sync: SteamID64 unavailable.");
+            return;
+        }
+
+        string profileUrl = $"https://steamcommunity.com/profiles/{steamId64}";
+        string xmlUrl = $"{profileUrl}/?xml=1";
+
+        try {
+            using var httpClient = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+            httpClient.DefaultRequestHeaders.Add("User-Agent", "Dota2Tracker/1.0");
+
+            Console.WriteLine($"Fetching public Steam profile XML for {steamId64}...");
+            var response = await httpClient.GetAsync(xmlUrl);
+            if (!response.IsSuccessStatusCode) {
+                Console.Error.WriteLine($"[Steam Profile Warning] HTTP {(int)response.StatusCode} ({response.ReasonPhrase}). Keeping existing profile data.");
+                return;
+            }
+
+            string xmlContent = await response.Content.ReadAsStringAsync();
+            var doc = XDocument.Parse(xmlContent);
+            var root = doc.Root;
+
+            if (root == null || root.Element("error") != null) {
+                string errText = root?.Element("error")?.Value?.Trim() ?? "Missing root element";
+                Console.Error.WriteLine($"[Steam Profile Warning] Steam XML returned error: {errText}. Keeping existing profile data.");
+                return;
+            }
+
+            string cardName = root.Element("steamID")?.Value?.Trim() ?? string.Empty;
+            string avatarUrl = root.Element("avatarFull")?.Value?.Trim() ?? string.Empty;
+            string cardDescription = NormalizeSteamSummary(root.Element("summary")?.Value ?? string.Empty);
+
+            if (string.IsNullOrEmpty(cardName) && string.IsNullOrEmpty(avatarUrl)) {
+                Console.Error.WriteLine("[Steam Profile Warning] Empty card name and avatar in Steam XML. Keeping existing profile data.");
+                return;
+            }
+
+            SteamProfileSnapshot? existing = LoadExistingSteamProfile(outputPath);
+            bool hasChanged = existing == null ||
+                              !string.Equals(existing.SteamId64, steamId64.ToString(), StringComparison.Ordinal) ||
+                              !string.Equals(existing.CardName, cardName, StringComparison.Ordinal) ||
+                              !string.Equals(existing.CardDescription, cardDescription, StringComparison.Ordinal) ||
+                              !string.Equals(existing.AvatarUrl, avatarUrl, StringComparison.Ordinal);
+
+            if (!hasChanged) {
+                Console.WriteLine($"Steam profile unchanged ({cardName}). {outputPath} is up to date.");
+                return;
+            }
+
+            var updated = new SteamProfileSnapshot {
+                FixedName = "VITTLES",
+                AccountId = accountId,
+                SteamId64 = steamId64.ToString(),
+                ProfileUrl = profileUrl,
+                CardName = cardName,
+                CardDescription = cardDescription,
+                AvatarUrl = avatarUrl,
+                UpdatedAt = DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm:ss 'UTC'")
+            };
+
+            SaveJsonAtomic(updated, outputPath);
+            Console.WriteLine($"Updated {outputPath} with Card of the Day: {cardName}");
+        } catch (Exception ex) {
+            Console.Error.WriteLine($"[Steam Profile Warning] Failed to sync Steam profile: {ex.Message}");
+        }
+    }
+
+    static SteamProfileSnapshot? LoadExistingSteamProfile(string path) {
+        if (!File.Exists(path)) return null;
+        try {
+            string json = File.ReadAllText(path);
+            return JsonSerializer.Deserialize<SteamProfileSnapshot>(json);
+        } catch (Exception ex) {
+            Console.WriteLine($"Notice: Unable to parse existing {path}: {ex.Message}");
+            return null;
+        }
+    }
+
+    static string NormalizeSteamSummary(string rawSummary) {
+        if (string.IsNullOrWhiteSpace(rawSummary)) return string.Empty;
+
+        string withNewlines = Regex.Replace(rawSummary, @"<br\s*/?>", "\n", RegexOptions.IgnoreCase);
+        string stripped = Regex.Replace(withNewlines, @"<[^>]+>", string.Empty);
+        string decoded = System.Net.WebUtility.HtmlDecode(stripped)
+            .Replace("\r\n", "\n")
+            .Replace("\r", "\n")
+            .Trim();
+
+        if (string.Equals(decoded, "No information given.", StringComparison.OrdinalIgnoreCase)) {
+            return string.Empty;
+        }
+
+        return decoded;
     }
 
     static string GetRankTierName(uint tier) {
@@ -1184,6 +1292,32 @@ class Program {
 
         [JsonPropertyName("is_plus_subscriber")]
         public bool IsPlusSubscriber { get; set; }
+    }
+
+    public class SteamProfileSnapshot {
+        [JsonPropertyName("fixed_name")]
+        public string FixedName { get; set; } = "VITTLES";
+
+        [JsonPropertyName("account_id")]
+        public uint AccountId { get; set; }
+
+        [JsonPropertyName("steam_id_64")]
+        public string SteamId64 { get; set; } = string.Empty;
+
+        [JsonPropertyName("profile_url")]
+        public string ProfileUrl { get; set; } = string.Empty;
+
+        [JsonPropertyName("card_name")]
+        public string CardName { get; set; } = string.Empty;
+
+        [JsonPropertyName("card_description")]
+        public string CardDescription { get; set; } = string.Empty;
+
+        [JsonPropertyName("avatar_url")]
+        public string AvatarUrl { get; set; } = string.Empty;
+
+        [JsonPropertyName("updated_at")]
+        public string UpdatedAt { get; set; } = string.Empty;
     }
 
     public class MatchEntry {

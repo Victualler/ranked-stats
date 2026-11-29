@@ -9,6 +9,7 @@ const numberFormatter = new Intl.NumberFormat("en-US");
 
 // Application Data State
 let profileData = [];
+let steamProfileData = null;
 let allMatches = [];
 let matchesMap = new Map();
 let heroesMap = {};
@@ -24,21 +25,26 @@ let popoverHideTimer = null;
    ========================================================================== */
 async function init() {
   try {
-    const [heroesRes, itemsRes, profileRes, matchesRes] = await Promise.all([
+    const [heroesRes, itemsRes, profileRes, steamProfileRes, matchesRes] = await Promise.all([
       fetch("constants/heroes.json"),
       fetch("constants/items.json"),
       fetch("data/profile.json"),
+      fetch("data/steam_profile.json").catch(() => null),
       fetch("data/matches.json")
     ]);
 
     heroesMap = await heroesRes.json();
     itemsMap = await itemsRes.json();
     profileData = await profileRes.json();
+    if (steamProfileRes && steamProfileRes.ok) {
+      steamProfileData = await steamProfileRes.json().catch(() => null);
+    }
     allMatches = await matchesRes.json();
     matchesMap = new Map(allMatches.map(m => [Number(m.gc.match_id), m]));
 
     // 1. Render Dashboard Components
     renderProfile();
+    renderSteamProfile();
     renderMmrChart();
     renderStats();
     setupChartEventListeners();
@@ -63,14 +69,6 @@ function scrollToTable() {
 }
 
 function setupNavigationListeners() {
-  const ctaBtn = document.querySelector(".btn-cta");
-  if (ctaBtn) {
-    ctaBtn.addEventListener("click", (e) => {
-      e.preventDefault();
-      scrollToTable();
-    });
-  }
-
   const siteTitle = document.querySelector(".site-title");
   if (siteTitle) {
     siteTitle.addEventListener("click", (e) => {
@@ -130,6 +128,56 @@ function renderProfile() {
   if (latestMmrMatch) {
     const currentMmr = latestMmrMatch.gc.start_mmr + (latestMmrMatch.gc.rank_change || 0);
     document.getElementById("profile-mmr").textContent = numberFormatter.format(currentMmr);
+  }
+}
+
+function renderSteamProfile() {
+  const linkEl = document.getElementById("steam-profile-link");
+  const avatarEl = document.getElementById("cotd-avatar");
+  const placeholderEl = document.getElementById("cotd-art-placeholder");
+  const nameEl = document.getElementById("cotd-name");
+  const descEl = document.getElementById("cotd-description");
+
+  if (linkEl && steamProfileData?.profile_url) {
+    linkEl.href = steamProfileData.profile_url;
+  }
+
+  const cardName = (steamProfileData?.card_name || "").trim();
+  const cardDesc = (steamProfileData?.card_description || "").trim();
+  const avatarUrl = (steamProfileData?.avatar_url || "").trim();
+
+  if (avatarEl && placeholderEl) {
+    if (avatarUrl) {
+      avatarEl.onerror = () => {
+        avatarEl.classList.add("hidden");
+        placeholderEl.classList.remove("hidden");
+      };
+      avatarEl.src = avatarUrl;
+      avatarEl.alt = cardName ? `${cardName} — Card of the Day` : "Card of the Day";
+      avatarEl.classList.remove("hidden");
+      placeholderEl.classList.add("hidden");
+    } else {
+      avatarEl.classList.add("hidden");
+      placeholderEl.classList.remove("hidden");
+    }
+  }
+
+  if (nameEl) {
+    nameEl.textContent = cardName || "Awaiting sync";
+    nameEl.classList.toggle("muted", !cardName);
+  }
+
+  if (descEl) {
+    if (cardDesc) {
+      descEl.textContent = cardDesc;
+      descEl.classList.remove("muted");
+    } else if (cardName) {
+      descEl.textContent = "No card description.";
+      descEl.classList.add("muted");
+    } else {
+      descEl.textContent = "Run stats-sync to pull today's Slay the Spire card from Steam.";
+      descEl.classList.add("muted");
+    }
   }
 }
 
