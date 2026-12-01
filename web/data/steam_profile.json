@@ -3,8 +3,8 @@
   "account_id": 1163162866,
   "steam_id_64": "76561199123428594",
   "profile_url": "https://steamcommunity.com/profiles/76561199123428594",
-  "card_name": "Perfected Strike",
-  "card_description": "Common Attack\n2 Energy\nDeal 6 damage. Deals 2 (3) additional damage for ALL your cards containing \u0022Strike\u0022.",
-  "avatar_url": "https://avatars.fastly.steamstatic.com/a40e29871078a15b307de369758ca4103618a485_full.jpg",
-  "updated_at": "2026-11-30 00:41:17 UTC"
+  "card_name": "After Image",
+  "card_description": "Rare Power\n1 Energy\n(Innate). Whenever you play a card, gain 1 Block.",
+  "avatar_url": "https://avatars.fastly.steamstatic.com/7b0eff6e9f38253888f06100c3ec5338f41b45ee_full.jpg",
+  "updated_at": "2026-12-01 00:41:23 UTC"
 }
