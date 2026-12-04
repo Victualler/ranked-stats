@@ -3,8 +3,8 @@
   "account_id": 1163162866,
   "steam_id_64": "76561199123428594",
   "profile_url": "https://steamcommunity.com/profiles/76561199123428594",
-  "card_name": "Sentinel",
-  "card_description": "Uncommon Skill\n1 Energy\nGain 5 (8) Block. If this card is Exhausted, gain 2 (3) Energy.",
-  "avatar_url": "https://avatars.fastly.steamstatic.com/db89d8bc6d243ea50811480cacf0aedebbbd303d_full.jpg",
-  "updated_at": "2026-12-03 00:41:26 UTC"
+  "card_name": "Blur",
+  "card_description": "Uncommon Skill\n1 Energy\nGain 5 (8) Block. Block is not removed at the start of your next turn.",
+  "avatar_url": "https://avatars.fastly.steamstatic.com/7bb876434bf778597da6c9fe4fc1ee75e994d74e_full.jpg",
+  "updated_at": "2026-12-04 00:41:38 UTC"
 }
