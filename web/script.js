@@ -81,6 +81,29 @@ function setupNavigationListeners() {
 /* ==========================================================================
    Dashboard Overview Functions
    ========================================================================== */
+const RANK_MEDALS = {
+  1: "Herald",
+  2: "Guardian",
+  3: "Crusader",
+  4: "Archon",
+  5: "Legend",
+  6: "Ancient",
+  7: "Divine",
+  8: "Immortal"
+};
+const ROMAN_STARS = ["", "I", "II", "III", "IV", "V"];
+
+function formatRankName(rankTier, fallbackName) {
+  if (!rankTier) return "Uncalibrated";
+  const tier = Math.floor(rankTier / 10);
+  const star = rankTier % 10;
+  const medal = RANK_MEDALS[tier];
+  if (!medal) return fallbackName || "Unknown";
+  if (tier === 8 || star === 0) return medal;
+  const roman = ROMAN_STARS[star] || String(star);
+  return `${medal} ${roman}`;
+}
+
 function renderProfile() {
   if (!Array.isArray(profileData) || profileData.length === 0) return;
 
@@ -90,26 +113,48 @@ function renderProfile() {
   const rankTier = profile.rank_tier || 0;
   const tier = Math.floor(rankTier / 10);
   const star = rankTier % 10;
+  const rankLabel = formatRankName(rankTier, profile.rank_name);
 
   // Rank Badge Images
   const baseImgEl = document.getElementById("rank-base-img");
   const starImgEl = document.getElementById("rank-star-img");
 
   baseImgEl.src = `assets/rank_icons/rank_icon_${tier}.png`;
-  baseImgEl.alt = profile.rank_name || "Rank Icon";
+  baseImgEl.alt = rankLabel;
 
   if (tier > 0 && tier < 8 && star > 0) {
     starImgEl.src = `assets/rank_icons/rank_star_${star}.png`;
-    starImgEl.alt = `${star} Star`;
+    starImgEl.alt = `${ROMAN_STARS[star] || star} Star`;
     starImgEl.classList.remove("hidden");
   } else {
     starImgEl.classList.add("hidden");
   }
 
   // Profile text details
-  document.getElementById("rank-name-label").textContent = profile.rank_name || "Uncalibrated";
-  document.getElementById("profile-account-id").textContent = profile.account_id ? `ID: ${profile.account_id}` : "Anonymous";
+  document.getElementById("rank-name-label").textContent = rankLabel;
+  const accEl = document.getElementById("profile-account-id");
+  const accTextEl = document.getElementById("profile-account-id-text");
+  if (accEl && accTextEl) {
+    if (profile.account_id) {
+      accTextEl.textContent = `ID: ${profile.account_id}`;
+      accEl.dataset.accountId = String(profile.account_id);
+      accEl.classList.add("copy-acc-id");
+      accEl.setAttribute("data-tooltip", "Click to copy");
+    } else {
+      accTextEl.textContent = "Anonymous";
+      delete accEl.dataset.accountId;
+      accEl.classList.remove("copy-acc-id");
+      accEl.removeAttribute("data-tooltip");
+    }
+  }
   document.getElementById("profile-tracked-matches").textContent = numberFormatter.format(allMatches.length);
+
+  if (profile.account_id) {
+    const odLink = document.getElementById("opendota-profile-link");
+    const dbLink = document.getElementById("dotabuff-profile-link");
+    if (odLink) odLink.href = `https://www.opendota.com/players/${profile.account_id}`;
+    if (dbLink) dbLink.href = `https://www.dotabuff.com/players/${profile.account_id}`;
+  }
 
   // Latest MMR from matches history
   const latestMmrMatch = allMatches.find(m => m.gc && m.gc.start_mmr != null && !m.gc.is_calibration);
@@ -975,25 +1020,27 @@ function setupTableEventListeners() {
     schedulePopoverHide();
   });
 
-  // Copy player ID on click with dedicated "Copied!" popup
-  popover.addEventListener("click", (e) => {
-    const copyTarget = e.target.closest(".copy-acc-id");
-    if (copyTarget && copyTarget.dataset.accountId) {
-      const accId = copyTarget.dataset.accountId;
-      navigator.clipboard.writeText(accId).then(() => {
-        // Hide the "Click to copy" floating tooltip so it doesn't collide
-        tooltip.classList.add("hidden");
+  // Delegated Copy ID handler (Profile ID, Player Card ID, and Match ID)
+  document.addEventListener("click", (e) => {
+    const copyTarget = e.target.closest(".copy-acc-id, .copy-id");
+    if (!copyTarget) return;
 
-        const toast = copyTarget.querySelector(".copied-toast");
-        if (toast) {
-          toast.classList.remove("hidden");
-          clearTimeout(copyTarget._toastTimer);
-          copyTarget._toastTimer = setTimeout(() => {
-            toast.classList.add("hidden");
-          }, 1200);
-        }
-      });
-    }
+    const textToCopy = copyTarget.dataset.accountId || copyTarget.dataset.mid;
+    if (!textToCopy) return;
+
+    navigator.clipboard.writeText(textToCopy).then(() => {
+      // Hide hover tooltip so it doesn't collide with the "Copied!" toast
+      tooltip.classList.add("hidden");
+
+      const toast = copyTarget.querySelector(".copied-toast");
+      if (toast) {
+        toast.classList.remove("hidden");
+        clearTimeout(copyTarget._toastTimer);
+        copyTarget._toastTimer = setTimeout(() => {
+          toast.classList.add("hidden");
+        }, 1200);
+      }
+    });
   });
 
   // Pagination navigation clicks (synced across top and bottom controls)
@@ -1087,27 +1134,6 @@ function setupTableEventListeners() {
     input.addEventListener("blur", () => {
       handlePageJump(input.value);
     });
-  });
-
-  // Delegated Copy Match ID with dedicated "Copied!" popup
-  table.addEventListener("click", (e) => {
-    const copyTarget = e.target.closest(".copy-id");
-    if (copyTarget && copyTarget.dataset.mid) {
-      const mid = copyTarget.dataset.mid;
-      navigator.clipboard.writeText(mid).then(() => {
-        // Hide hover tooltip so it doesn't collide
-        tooltip.classList.add("hidden");
-
-        const toast = copyTarget.querySelector(".copied-toast");
-        if (toast) {
-          toast.classList.remove("hidden");
-          clearTimeout(copyTarget._toastTimer);
-          copyTarget._toastTimer = setTimeout(() => {
-            toast.classList.add("hidden");
-          }, 1200);
-        }
-      });
-    }
   });
 
   // Draft Grid Hover Events (Table)

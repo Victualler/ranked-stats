@@ -1164,7 +1164,16 @@ class Program {
             8 => "Immortal",
             _ => "Unknown"
         };
-        return medal == 8 ? "Immortal" : $"{medalName} {stars}";
+        if (medal == 8 || stars == 0) return medalName;
+        string roman = stars switch {
+            1 => "I",
+            2 => "II",
+            3 => "III",
+            4 => "IV",
+            5 => "V",
+            _ => stars.ToString()
+        };
+        return $"{medalName} {roman}";
     }
 
     // -----------------------------------------------------------------------------------------

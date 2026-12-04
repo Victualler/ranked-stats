@@ -25,12 +25,22 @@
               <img id="rank-star-img" class="rank-badge-star hidden" src="" alt="Rank Star">
             </div>
             <div class="rank-info-text">
-              <a id="steam-profile-link" class="steam-name-link" href="https://steamcommunity.com/profiles/76561199123428594" target="_blank" rel="noopener">
-                <span>VITTLES</span>
-                <span class="steam-ext-arrow" aria-hidden="true">&#8599;</span>
-              </a>
+              <div class="player-name">VITTLES</div>
               <div class="rank-title" id="rank-name-label">Uncalibrated</div>
-              <div class="rank-sub" id="profile-account-id">ID: —</div>
+              <div class="rank-id-row">
+                <span class="rank-sub copy-acc-id" id="profile-account-id" data-tooltip="Click to copy"><span id="profile-account-id-text">ID: —</span><span class="copied-toast hidden">Copied!</span></span>
+                <div class="profile-links">
+                  <a id="steam-profile-link" class="profile-ext-link ext-steam" href="https://steamcommunity.com/profiles/76561199123428594" target="_blank" rel="noopener" aria-label="Steam Profile" data-tooltip="Steam">
+                    <img class="profile-ext-icon" src="assets/icons/steam.svg" alt="Steam">
+                  </a>
+                  <a id="opendota-profile-link" class="profile-ext-link ext-opendota" href="https://www.opendota.com/players/1163162866" target="_blank" rel="noopener" aria-label="OpenDota Profile" data-tooltip="OpenDota">
+                    <img class="profile-ext-icon" src="assets/icons/opendota.png" alt="OpenDota">
+                  </a>
+                  <a id="dotabuff-profile-link" class="profile-ext-link ext-dotabuff" href="https://www.dotabuff.com/players/1163162866" target="_blank" rel="noopener" aria-label="Dotabuff Profile" data-tooltip="Dotabuff">
+                    <img class="profile-ext-icon" src="assets/icons/dotabuff.png" alt="Dotabuff">
+                  </a>
+                </div>
+              </div>
             </div>
           </div>
 
