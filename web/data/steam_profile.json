@@ -3,8 +3,8 @@
   "account_id": 1163162866,
   "steam_id_64": "76561199123428594",
   "profile_url": "https://steamcommunity.com/profiles/76561199123428594",
-  "card_name": "Sunder",
-  "card_description": "Uncommon Attack\n3 Energy\nDeal 24 (32) damage. If this kills an enemy, gain 3 Energy.",
-  "avatar_url": "https://avatars.fastly.steamstatic.com/bf10d2a17a54e4d29f670444d4d55253e82f2359_full.jpg",
-  "updated_at": "2026-12-05 00:41:21 UTC"
+  "card_name": "Warcry",
+  "card_description": "Common Skill\n0 Energy\nDraw 1 (2) card. Put a card from your hand onto the top of your draw pile. Exhaust.",
+  "avatar_url": "https://avatars.fastly.steamstatic.com/7564b4831d97202305fe740d37272d3305a7d30d_full.jpg",
+  "updated_at": "2026-12-06 00:41:15 UTC"
 }
