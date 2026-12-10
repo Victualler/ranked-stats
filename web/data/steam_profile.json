@@ -3,8 +3,8 @@
   "account_id": 1163162866,
   "steam_id_64": "76561199123428594",
   "profile_url": "https://steamcommunity.com/profiles/76561199123428594",
-  "card_name": "Third Eye",
-  "card_description": "Common Skill\n1 Energy\nGain 7 (9) Block. Scry 3 (5).",
-  "avatar_url": "https://avatars.akamai.steamstatic.com/39ce539255e35cc8e3404c570849000928f1e049_full.jpg",
-  "updated_at": "2026-12-09 00:41:33 UTC"
+  "card_name": "Omniscience",
+  "card_description": "Rare Skill\n4 (3) Energy\nChoose a card in your draw pile. Play the chosen card twice and exhaust it. Exhaust.",
+  "avatar_url": "https://avatars.fastly.steamstatic.com/dbfee50dfb5dcc0870fe93692524a2cc10c73715_full.jpg",
+  "updated_at": "2026-12-10 00:41:51 UTC"
 }
