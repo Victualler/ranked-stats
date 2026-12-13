@@ -3,8 +3,8 @@
   "account_id": 1163162866,
   "steam_id_64": "76561199123428594",
   "profile_url": "https://steamcommunity.com/profiles/76561199123428594",
-  "card_name": "Seek",
-  "card_description": "Rare Skill\n0 Energy\nPut 1 (2) card(s) from your draw pile into your hand. Exhaust.",
-  "avatar_url": "https://avatars.akamai.steamstatic.com/67248aa85bb17ccf062bdb19146986fc4e2764fc_full.jpg",
-  "updated_at": "2026-12-12 00:41:25 UTC"
+  "card_name": "Burst",
+  "card_description": "Rare Skill\n1 Energy\nThis turn, your next (2) Skill(s) is played twice.",
+  "avatar_url": "https://avatars.fastly.steamstatic.com/221e363ed11103c239c5e302fa4e85434206e485_full.jpg",
+  "updated_at": "2026-12-13 00:41:40 UTC"
 }
