@@ -407,8 +407,157 @@ body {
 }
 
 /* ==========================================================================
-   Component 2: MMR Over All Time Chart
+   Component 2: MMR Graph
    ========================================================================== */
+.chart-header-controls {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.chart-range-tabs {
+  display: inline-flex;
+  align-items: center;
+  background: #0f131a;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.chart-range-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 3px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.chart-range-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.chart-range-btn.active {
+  background: rgba(88, 166, 255, 0.18);
+  color: var(--accent-blue);
+}
+
+.chart-custom-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #0f131a;
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  padding: 2px 8px;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.chart-custom-range.active {
+  background: rgba(88, 166, 255, 0.14);
+  border-color: rgba(88, 166, 255, 0.45);
+}
+
+.chart-custom-range.active .date-seg {
+  color: var(--accent-blue);
+}
+
+.chart-custom-range.active .date-seg:focus {
+  color: #fff;
+}
+
+.date-seg-group {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+}
+
+.date-seg {
+  background: transparent;
+  border: none;
+  border-radius: 3px;
+  color: var(--text-main);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 11px;
+  text-align: center;
+  padding: 2px 1px;
+  outline: none;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.date-seg:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.date-seg:focus {
+  background: rgba(88, 166, 255, 0.22);
+  color: #fff;
+  cursor: text;
+}
+
+.date-seg-2 {
+  width: 20px;
+}
+
+.date-seg-4 {
+  width: 34px;
+}
+
+.date-seg-slash {
+  color: var(--text-dim);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  user-select: none;
+}
+
+.date-cal-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 2px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 3px;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 0.12s ease, background-color 0.12s ease;
+}
+
+.date-cal-btn:hover {
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.date-native-picker {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+  color-scheme: dark;
+}
+
+.chart-date-sep {
+  color: var(--text-muted);
+  font-size: 11px;
+  user-select: none;
+}
+
 .chart-summary-pills {
   display: flex;
   gap: 8px;
@@ -435,13 +584,26 @@ body {
 }
 
 .pill-value {
+  display: inline-block;
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+#chart-peak-mmr,
+#chart-min-mmr {
+  width: 6.5ch;
+}
+
+#chart-net-change {
+  width: 11.5ch;
 }
 
 .chart-wrapper {
   position: relative;
   width: 100%;
-  height: 290px;
+  height: 480px;
   background: #0a0d12;
   border: 1px solid var(--border-subtle);
   border-radius: 6px;
@@ -462,22 +624,186 @@ body {
 }
 
 .svg-grid-text {
-  fill: var(--text-dim);
+  fill: #a8b6c9;
   font-size: 10px;
   font-family: var(--font-mono);
   text-anchor: end;
   user-select: none;
 }
 
+.svg-period-divider {
+  stroke: rgba(255, 255, 255, 0.08);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.svg-period-label {
+  fill: #a8b6c9;
+  font-size: 10px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  text-anchor: middle;
+  user-select: none;
+  pointer-events: none;
+  transition: fill 0.12s ease;
+}
+
+.svg-period-label.active {
+  fill: var(--accent-blue);
+}
+
+.svg-empty-msg {
+  fill: var(--text-muted);
+  font-size: 12px;
+  font-family: var(--font-mono);
+  text-anchor: middle;
+  dominant-baseline: middle;
+  user-select: none;
+}
+
+.svg-chart-seg {
+  fill: none;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.svg-seg-active-win {
+  stroke: #34d399;
+  opacity: 0.78;
+}
+
+.svg-seg-active-loss {
+  stroke: #f87171;
+  opacity: 0.78;
+}
+
+.svg-seg-active-draw {
+  stroke: #cbd5e1;
+  opacity: 0.78;
+}
+
+.svg-seg-cal {
+  stroke: #d4a72c;
+  stroke-width: 2;
+}
+
+.svg-seg-idle {
+  stroke: #3b4659;
+  stroke-dasharray: 3 3;
+  transition: stroke 0.12s ease, stroke-width 0.12s ease;
+}
+
+.svg-seg-idle.hovered {
+  stroke: #cbd5e1;
+  stroke-width: 2.6;
+}
+
+.chart-idle-highlight {
+  fill: rgba(148, 163, 184, 0.11);
+  stroke: rgba(148, 163, 184, 0.28);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.chart-idle-highlight.hidden {
+  display: none;
+}
+
+.chart-idle-highlight.period {
+  fill: rgba(88, 166, 255, 0.08);
+  stroke: rgba(88, 166, 255, 0.28);
+}
+
+.chart-drag-zoom {
+  fill: rgba(88, 166, 255, 0.16);
+  stroke: rgba(88, 166, 255, 0.7);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.chart-drag-zoom.hidden {
+  display: none;
+}
+
+.svg-vol-day {
+  opacity: 0.35;
+  pointer-events: none;
+  transition: opacity 0.08s ease;
+}
+
+.svg-vol-day.active {
+  opacity: 1;
+}
+
+.svg-vol-seg {
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: butt;
+  vector-effect: non-scaling-stroke;
+  transition: stroke-width 0.08s ease, stroke 0.08s ease;
+}
+
+.svg-vol-day.active .svg-vol-seg {
+  stroke-width: 3.5;
+}
+
+.svg-vol-win {
+  stroke: #22c55e;
+}
+
+.svg-vol-day.active .svg-vol-win {
+  stroke: #00e06c;
+}
+
+.svg-vol-loss {
+  stroke: #ef4444;
+}
+
+.svg-vol-day.active .svg-vol-loss {
+  stroke: #ff3b3b;
+}
+
+.svg-day-dot {
+  stroke-width: 0;
+  pointer-events: none;
+}
+
+.svg-dot-win {
+  fill: #34d399;
+}
+
+.svg-dot-loss {
+  fill: #f87171;
+}
+
+.svg-dot-draw {
+  fill: #cbd5e1;
+}
+
+.svg-dot-cal {
+  fill: #d4a72c;
+}
+
 .chart-crosshair {
-  stroke: rgba(88, 166, 255, 0.4);
+  stroke: rgba(88, 166, 255, 0.42);
   stroke-width: 1;
   stroke-dasharray: 2 2;
+  vector-effect: non-scaling-stroke;
   pointer-events: none;
 }
 
 .chart-crosshair.hidden {
   display: none;
+}
+
+.chart-crosshair.frozen {
+  stroke: rgba(88, 166, 255, 0.85);
+  stroke-dasharray: none;
 }
 
 .chart-active-dot {
@@ -490,26 +816,6 @@ body {
 
 .chart-active-dot.hidden {
   display: none;
-}
-
-.chart-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: 10px;
-  font-size: 11px;
-  color: var(--text-muted);
-}
-
-.chart-footer-date {
-  font-family: var(--font-mono);
-  color: var(--text-dim);
-}
-
-.chart-footer-hint {
-  font-style: italic;
-  font-size: 11px;
-  color: var(--text-dim);
 }
 
 /* ==========================================================================
@@ -775,15 +1081,104 @@ body {
 }
 
 .chart-tip-mmr {
+  font-size: 12.5px;
   font-weight: 700;
   font-family: var(--font-mono);
   color: #fff;
 }
 
-.chart-tip-date {
-  color: var(--text-dim);
+.chart-info-box {
+  position: absolute;
+  top: 10px;
+  left: 68px;
+  width: min(272px, calc(100% - 78px));
+  height: 48px;
+  display: flex;
+  align-items: center;
+  background: rgba(17, 22, 32, 0.88);
+  backdrop-filter: blur(4px);
+  border: 1px solid #2a3342;
+  padding: 6px 10px;
+  border-radius: 5px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.chart-info-box.hidden {
+  display: none;
+}
+
+.chart-info-box.frozen {
+  border-color: rgba(88, 166, 255, 0.55);
+}
+
+.chart-tip-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+}
+
+.chart-tip-top {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.chart-tip-label {
   font-family: var(--font-mono);
-  font-size: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  color: #cbd5e1;
+  letter-spacing: 0.02em;
+}
+
+.chart-tip-mmr-row {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.chart-tip-delta {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+
+.chart-tip-neutral {
+  color: #cbd5e1;
+}
+
+.chart-tip-sub {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: #e2e8f0;
+}
+
+.chart-tip-sep {
+  color: #64748b;
+}
+
+.chart-tip-idle .chart-tip-label {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  color: #cbd5e1;
+}
+
+.chart-tip-idle .chart-tip-sub {
+  font-family: var(--font-sans);
+  font-size: 10.5px;
+  gap: 5px;
+  color: #94a3b8;
 }
 
 /* ==========================================================================

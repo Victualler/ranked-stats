@@ -215,61 +215,506 @@ function renderSteamProfile() {
 }
 
 /* ==========================================================================
-   2. MMR Over All Time Chart Component
+   2. MMR Graph Component (Daily Points + Volume Bars)
    ========================================================================== */
 let chartPoints = [];
-const CHART_VIEW_W = 1000;
-const CHART_VIEW_H = 320;
+let chartIdleGaps = [];
+let chartPeriodChunks = [];
+let chartYBounds = null;
+let cachedDailyTimeline = null;
+let activeChartRange = "ALL";
+let customStartDayMs = null;
+let customEndDayMs = null;
+
+let chartViewW = 1000;
+let chartViewH = 480;
 const PAD_L = 60;
 const PAD_R = 25;
 const PAD_T = 25;
 const PAD_B = 35;
 
+const RANGE_MONTHS = {
+  "1M": 1,
+  "3M": 3,
+  "6M": 6,
+  "1Y": 12
+};
+
+const MONTH_ABBR = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const MONTH_CHUNK_RANGES = new Set(["1Y", "6M", "3M"]);
+
+function formatDateInputKey(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function subtractCalendarMonths(dateObj, months) {
+  const d = new Date(dateObj.getFullYear(), dateObj.getMonth() - months, 1);
+  const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(dateObj.getDate(), lastDay));
+  return d;
+}
+
+function parseLocalDateInput(dateStr) {
+  if (!dateStr) return null;
+  const parts = dateStr.split("-").map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return null;
+  return new Date(parts[0], parts[1] - 1, parts[2]).getTime();
+}
+
+function syncSegmentedDateFromPicker(pickerEl) {
+  if (!pickerEl) return;
+  const group = pickerEl.closest(".date-seg-group");
+  if (!group) return;
+  const [yyyy = "", mm = "", dd = ""] = (pickerEl.value || "").split("-");
+  const dayEl = group.querySelector('[data-part="day"]');
+  const monthEl = group.querySelector('[data-part="month"]');
+  const yearEl = group.querySelector('[data-part="year"]');
+  if (dayEl) dayEl.value = dd;
+  if (monthEl) monthEl.value = mm;
+  if (yearEl) yearEl.value = yyyy;
+}
+
+function getPresetDateWindow(range, allDays) {
+  const maxDayMs = allDays[allDays.length - 1].dayMs;
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const todayMs = today.getTime();
+  const todayKey = formatDateInputKey(today);
+
+  const months = RANGE_MONTHS[range];
+  const startDate = months ? subtractCalendarMonths(today, months) : null;
+  const startMs = startDate ? startDate.getTime() : allDays[0].dayMs;
+  const endMs = Math.max(maxDayMs, todayMs);
+  const startKey = startDate ? formatDateInputKey(startDate) : allDays[0].key;
+  const endKey = todayMs >= maxDayMs ? todayKey : allDays[allDays.length - 1].key;
+  return { startMs, endMs, startKey, endKey };
+}
+
+function getChartPeriodMode(visibleDays) {
+  if (activeChartRange === "ALL") return "year";
+  if (MONTH_CHUNK_RANGES.has(activeChartRange)) return "month";
+  if (activeChartRange === "CUSTOM" && visibleDays && visibleDays.length > 0) {
+    const spanDays = (visibleDays[visibleDays.length - 1].dayMs - visibleDays[0].dayMs) / 86400000;
+    if (spanDays > 450) return "year";
+    if (spanDays > 45) return "month";
+  }
+  return "day";
+}
+
+function getLocalDayInfo(unixSec) {
+  const d = new Date(unixSec * 1000);
+  const year = d.getFullYear();
+  const month = d.getMonth();
+  const date = d.getDate();
+  const dayMs = new Date(year, month, date).getTime();
+  return { key: formatDateInputKey(d), dayMs, year, month };
+}
+
+function interpolateXAtMs(nodes, targetMs) {
+  if (nodes.length === 0) return PAD_L;
+  if (targetMs <= nodes[0].dayMs) return nodes[0].x;
+  const last = nodes[nodes.length - 1];
+  if (targetMs >= last.dayMs) return last.x;
+
+  for (let i = 1; i < nodes.length; i++) {
+    const prev = nodes[i - 1];
+    const curr = nodes[i];
+    if (targetMs <= curr.dayMs) {
+      const span = curr.dayMs - prev.dayMs;
+      const frac = span > 0 ? (targetMs - prev.dayMs) / span : 0;
+      return prev.x + (curr.x - prev.x) * frac;
+    }
+  }
+  return last.x;
+}
+
+function getIdleGapWeight(gapDays) {
+  if (gapDays <= 1) return 1.0;
+  // Soft-log curve: 1-2 missed days stay compact (1.25 / 1.50), longer breaks compress logarithmically
+  if (gapDays <= 3) {
+    return 1.0 + (gapDays - 1) * 0.25;
+  }
+  return Math.min(9.0, 1.5 + 1.1 * Math.log2(gapDays / 3));
+}
+
+function formatGapDuration(unplayedDays) {
+  if (unplayedDays <= 1) return "1 day";
+  if (unplayedDays < 60) return `${unplayedDays} days`;
+  if (unplayedDays < 365) {
+    const months = Math.floor(unplayedDays / 30);
+    return `~${months} mos (${unplayedDays} days)`;
+  }
+  const years = Math.floor(unplayedDays / 365);
+  const remMonths = Math.floor((unplayedDays % 365) / 30);
+  const label = remMonths > 0 ? `${years}y ${remMonths}m` : `${years}y`;
+  return `${label} (${unplayedDays} days)`;
+}
+
+function getSvgPixelScales() {
+  const svgEl = document.getElementById("mmr-svg");
+  const rect = svgEl ? svgEl.getBoundingClientRect() : null;
+  const w = rect && rect.width > 0 ? rect.width : 1400;
+  const h = rect && rect.height > 0 ? rect.height : 480;
+  return {
+    scaleX: w / chartViewW,
+    scaleY: h / chartViewH
+  };
+}
+
+function buildDailyTimeline() {
+  const chrono = [...allMatches]
+    .filter(m => m.gc && m.gc.unix_time != null)
+    .reverse();
+  if (chrono.length === 0) return [];
+
+  // Group matches by local calendar day
+  const dayMap = new Map();
+  for (const m of chrono) {
+    const { key, dayMs, year, month } = getLocalDayInfo(m.gc.unix_time);
+    if (!dayMap.has(key)) {
+      dayMap.set(key, {
+        key,
+        dayMs,
+        year,
+        month,
+        unixTime: m.gc.unix_time,
+        matches: []
+      });
+    }
+    const dayObj = dayMap.get(key);
+    dayObj.matches.push(m);
+    dayObj.unixTime = m.gc.unix_time;
+  }
+
+  const days = Array.from(dayMap.values()).sort((a, b) => a.dayMs - b.dayMs);
+  for (const day of days) {
+    day.totalGames = day.matches.length;
+    day.wins = day.matches.filter(m => m.gc.win).length;
+    day.losses = day.totalGames - day.wins;
+    day.outcome = day.wins > day.losses ? "win" : (day.losses > day.wins ? "loss" : "draw");
+
+    const ranked = day.matches.filter(m => m.gc.start_mmr != null && !m.gc.is_calibration);
+    day.isPureCal = ranked.length === 0;
+    day.hasCal = ranked.length < day.matches.length;
+    if (!day.isPureCal) {
+      const firstR = ranked[0];
+      const lastR = ranked[ranked.length - 1];
+      day.firstStartMmr = firstR.gc.start_mmr;
+      day.endMmr = lastR.gc.start_mmr + (lastR.gc.rank_change || 0);
+      day.dailyNetChange = day.endMmr - day.firstStartMmr;
+    }
+  }
+
+  // Resolve calibration metadata & baseline MMR progression across all days
+  let lastRankedDay = null;
+  for (let i = 0; i < days.length; ) {
+    if (days[i].isPureCal) {
+      let j = i;
+      while (j + 1 < days.length && days[j + 1].isPureCal) {
+        j++;
+      }
+
+      const nextRankedDay = j + 1 < days.length ? days[j + 1] : null;
+      const calStartMmr = lastRankedDay ? lastRankedDay.endMmr : (nextRankedDay ? nextRankedDay.firstStartMmr : null);
+      const calEndDay = nextRankedDay || days[j];
+      const calEndMmr = nextRankedDay ? nextRankedDay.endMmr : calStartMmr;
+
+      if (calStartMmr != null && calEndMmr != null) {
+        const calGroup = { startDay: days[i], endDay: calEndDay, startMmr: calStartMmr, endMmr: calEndMmr };
+        const msSpan = calEndDay.dayMs - days[i].dayMs;
+        for (let k = i; k <= j; k++) {
+          const frac = msSpan > 0 ? (days[k].dayMs - days[i].dayMs) / msSpan : 0;
+          days[k].mmr = Math.round(calStartMmr + (calEndMmr - calStartMmr) * frac);
+          days[k].calGroup = calGroup;
+        }
+        if (nextRankedDay) {
+          nextRankedDay.mmr = nextRankedDay.endMmr;
+          nextRankedDay.calEndGroup = calGroup;
+          lastRankedDay = nextRankedDay;
+          i = j + 2;
+        } else {
+          i = j + 1;
+        }
+      } else {
+        i = j + 1;
+      }
+    } else {
+      days[i].mmr = days[i].endMmr;
+      lastRankedDay = days[i];
+      i++;
+    }
+  }
+
+  return days.filter(d => d.mmr != null);
+}
+
 function renderMmrChart() {
-  const validMatches = allMatches.filter(m => m.gc && m.gc.start_mmr != null && !m.gc.is_calibration);
-  if (validMatches.length === 0) return;
+  if (!cachedDailyTimeline) {
+    cachedDailyTimeline = buildDailyTimeline();
+  }
+  const allDays = cachedDailyTimeline;
+  if (allDays.length === 0) return;
 
-  // Chronological order (oldest to newest)
-  const chronological = [...validMatches].reverse();
-  chartPoints = chronological.map((m, idx) => {
-    const endMmr = m.gc.start_mmr + (m.gc.rank_change || 0);
-    return {
-      index: idx,
-      matchId: m.gc.match_id,
-      unixTime: m.gc.unix_time,
-      heroId: m.gc.hero_id,
-      win: m.gc.win,
-      change: m.gc.rank_change,
-      mmr: endMmr
-    };
+  const svgEl = document.getElementById("mmr-svg");
+  const svgRect = svgEl ? svgEl.getBoundingClientRect() : null;
+  if (svgRect && svgRect.width > 0 && svgRect.height > 0) {
+    chartViewW = Number(svgRect.width.toFixed(2));
+    chartViewH = Number(svgRect.height.toFixed(2));
+    svgEl.setAttribute("viewBox", `0 0 ${chartViewW} ${chartViewH}`);
+  }
+
+  const plotW = chartViewW - PAD_L - PAD_R;
+  const plotH = chartViewH - PAD_T - PAD_B;
+
+  const allWindow = getPresetDateWindow("ALL", allDays);
+
+  let visibleDays;
+  let presetStartKey = null;
+  let presetEndKey = null;
+
+  if (activeChartRange === "CUSTOM") {
+    const startMs = customStartDayMs != null ? customStartDayMs : allDays[0].dayMs;
+    const endMs = customEndDayMs != null ? customEndDayMs : allWindow.endMs;
+    const lo = Math.min(startMs, endMs);
+    const hi = Math.max(startMs, endMs);
+    visibleDays = allDays.filter(d => d.dayMs >= lo && d.dayMs <= hi).map(d => ({ ...d }));
+  } else {
+    const w = getPresetDateWindow(activeChartRange, allDays);
+    presetStartKey = w.startKey;
+    presetEndKey = w.endKey;
+    visibleDays = allDays.filter(d => d.dayMs >= w.startMs && d.dayMs <= w.endMs).map(d => ({ ...d }));
+  }
+
+  document.querySelectorAll(".chart-range-btn").forEach(b => {
+    b.classList.toggle("active", (b.dataset.range || "ALL") === activeChartRange);
   });
+  document.getElementById("chart-custom-range")?.classList.toggle("active", activeChartRange === "CUSTOM");
 
-  const mmrValues = chartPoints.map(p => p.mmr);
+  const startInput = document.getElementById("chart-date-start");
+  const endInput = document.getElementById("chart-date-end");
+  if (startInput && endInput) {
+    const minKey = presetStartKey && presetStartKey < allDays[0].key ? presetStartKey : allDays[0].key;
+    const maxKey = allWindow.endKey;
+    startInput.min = minKey;
+    startInput.max = maxKey;
+    endInput.min = minKey;
+    endInput.max = maxKey;
+    if (activeChartRange !== "CUSTOM") {
+      startInput.value = presetStartKey;
+      endInput.value = presetEndKey;
+      syncSegmentedDateFromPicker(startInput);
+      syncSegmentedDateFromPicker(endInput);
+    }
+  }
+
+  if (visibleDays.length === 0) {
+    chartPoints = [];
+    chartIdleGaps = [];
+    chartPeriodChunks = [];
+    chartYBounds = null;
+
+    document.getElementById("chart-peak-mmr").textContent = "—";
+    document.getElementById("chart-min-mmr").textContent = "—";
+    const netEl = document.getElementById("chart-net-change");
+    netEl.textContent = "—";
+    netEl.className = "pill-value val-highlight";
+
+    document.getElementById("svg-grid-lines").innerHTML = "";
+    const gridLabelsGroup = document.getElementById("svg-grid-labels");
+    gridLabelsGroup.innerHTML = "";
+    const periodsGroup = document.getElementById("svg-chart-periods");
+    if (periodsGroup) periodsGroup.innerHTML = "";
+    document.getElementById("svg-chart-area").setAttribute("d", "");
+    document.getElementById("svg-chart-segments").innerHTML = "";
+    document.getElementById("svg-chart-volume").innerHTML = "";
+    document.getElementById("svg-chart-dots").innerHTML = "";
+
+    const msg = document.createElementNS("http://www.w3.org/2000/svg", "text");
+    msg.setAttribute("class", "svg-empty-msg");
+    msg.setAttribute("x", (chartViewW / 2).toFixed(1));
+    msg.setAttribute("y", (chartViewH / 2).toFixed(1));
+    msg.textContent = "No matches in selected date range";
+    gridLabelsGroup.appendChild(msg);
+    return;
+  }
+
+  const nodes = visibleDays;
+
+  // Assign X coordinates using soft-log idle gap spacing
+  const stepWeights = [0];
+  for (let i = 1; i < nodes.length; i++) {
+    const gapDays = Math.max(1, Math.round((nodes[i].dayMs - nodes[i - 1].dayMs) / 86400000));
+    stepWeights.push(gapDays === 1 ? 1.0 : getIdleGapWeight(gapDays));
+  }
+  const totalWeight = stepWeights.reduce((sum, w) => sum + w, 0) || 1;
+
+  let accWeight = 0;
+  for (let i = 0; i < nodes.length; i++) {
+    accWeight += stepWeights[i];
+    nodes[i].x = nodes.length === 1 ? PAD_L + plotW / 2 : PAD_L + (accWeight / totalWeight) * plotW;
+  }
+
+  // Keep calibration day points collinear along the straight calibration line in screen X-space
+  const origFirstMmr = nodes[0].mmr;
+  for (let i = 0; i < nodes.length; i++) {
+    const n = nodes[i];
+    if (n.isPureCal && n.calGroup) {
+      const foundStart = nodes.find(nd => nd.dayMs === n.calGroup.startDay.dayMs);
+      const startNode = foundStart || nodes[0];
+      const endNode = nodes.find(nd => nd.dayMs === n.calGroup.endDay.dayMs) || nodes[nodes.length - 1];
+      const startMmr = foundStart ? n.calGroup.startMmr : origFirstMmr;
+      const endMmr = n.calGroup.endMmr;
+      const xSpan = endNode.x - startNode.x;
+      const frac = xSpan > 0 ? (n.x - startNode.x) / xSpan : 0;
+      n.mmr = Math.round(startMmr + (endMmr - startMmr) * frac);
+    }
+  }
+
+  // Build continuous line segments between consecutive nodes
+  const segments = [];
+  for (let i = 1; i < nodes.length; i++) {
+    const prev = nodes[i - 1];
+    const curr = nodes[i];
+    const gapDays = Math.round((curr.dayMs - prev.dayMs) / 86400000);
+
+    let type = `active-${curr.outcome || "draw"}`;
+    if (gapDays > 1) {
+      type = "idle";
+    } else if (prev.isPureCal && (curr.isPureCal || (curr.calEndGroup && prev.calGroup === curr.calEndGroup))) {
+      type = "cal";
+    }
+
+    segments.push({
+      x1: prev.x,
+      m1: prev.mmr,
+      x2: curr.x,
+      m2: curr.mmr,
+      type,
+      trueStartMs: prev.dayMs,
+      trueEndMs: curr.dayMs,
+      unplayedDays: Math.max(1, gapDays - 1)
+    });
+  }
+
+  chartPoints = visibleDays;
+  chartIdleGaps = [];
+  chartPeriodChunks = [];
+
+  // Build Year chunks, Month chunks, or Daily mode based on range/span
+  const periodMode = getChartPeriodMode(visibleDays);
+  const isYearMode = periodMode === "year";
+  const isMonthMode = periodMode === "month";
+  const allDayIndexByMs = new Map(allDays.map((d, idx) => [d.dayMs, idx]));
+
+  if (isYearMode || isMonthMode) {
+    const groupMap = new Map();
+    for (const d of visibleDays) {
+      const pKey = isYearMode ? String(d.year) : `${d.year}-${String(d.month + 1).padStart(2, "0")}`;
+      if (!groupMap.has(pKey)) {
+        groupMap.set(pKey, {
+          key: pKey,
+          year: d.year,
+          month: d.month,
+          label: isYearMode ? String(d.year) : `${MONTH_ABBR[d.month]} '${String(d.year).slice(-2)}`,
+          days: []
+        });
+      }
+      groupMap.get(pKey).days.push(d);
+    }
+
+    const groups = Array.from(groupMap.values());
+    for (let gIdx = 0; gIdx < groups.length; gIdx++) {
+      const g = groups[gIdx];
+      const firstD = g.days[0];
+      const lastD = g.days[g.days.length - 1];
+
+      let x1, x2;
+      if (isYearMode) {
+        x1 = gIdx === 0 ? PAD_L : interpolateXAtMs(nodes, new Date(g.year, 0, 1).getTime());
+        x2 = gIdx === groups.length - 1 ? PAD_L + plotW : interpolateXAtMs(nodes, new Date(groups[gIdx + 1].year, 0, 1).getTime());
+      } else {
+        const firstNodeIdx = nodes.findIndex(nd => nd.dayMs === firstD.dayMs);
+        const prevNode = firstNodeIdx > 0 ? nodes[firstNodeIdx - 1] : null;
+        const prevGapDays = prevNode ? Math.round((firstD.dayMs - prevNode.dayMs) / 86400000) : 0;
+
+        if (gIdx === 0) {
+          x1 = PAD_L;
+        } else if (prevGapDays > 1) {
+          x1 = firstD.x;
+        } else {
+          x1 = interpolateXAtMs(nodes, new Date(g.year, g.month, 1).getTime());
+        }
+
+        if (gIdx === groups.length - 1) {
+          x2 = PAD_L + plotW;
+        } else {
+          const nextFirstD = groups[gIdx + 1].days[0];
+          const nextGapDays = Math.round((nextFirstD.dayMs - lastD.dayMs) / 86400000);
+          x2 = nextGapDays > 1
+            ? lastD.x
+            : interpolateXAtMs(nodes, new Date(groups[gIdx + 1].year, groups[gIdx + 1].month, 1).getTime());
+        }
+
+        if (x2 - x1 < 6) {
+          const mid = (x1 + x2) / 2;
+          x1 = Math.max(PAD_L, mid - 3);
+          x2 = Math.min(PAD_L + plotW, mid + 3);
+        }
+      }
+
+      const firstAllIdx = allDayIndexByMs.get(firstD.dayMs) ?? -1;
+      const prePeriodDay = firstAllIdx > 0 ? allDays[firstAllIdx - 1] : null;
+      const periodStartMmr = prePeriodDay ? prePeriodDay.mmr : (firstD.firstStartMmr ?? firstD.mmr);
+      const periodEndMmr = lastD.mmr;
+      const periodWins = g.days.reduce((sum, d) => sum + d.wins, 0);
+      const periodLosses = g.days.reduce((sum, d) => sum + d.losses, 0);
+      const periodGames = g.days.reduce((sum, d) => sum + d.totalGames, 0);
+
+      const rawStartDate = isYearMode ? new Date(g.year, 0, 1) : new Date(g.year, g.month, 1);
+      const rawEndDate = isYearMode ? new Date(g.year, 11, 31) : new Date(g.year, g.month + 1, 0);
+      const periodStartMs = Math.max(allDays[0].dayMs, rawStartDate.getTime());
+      const periodEndMs = Math.min(allWindow.endMs, rawEndDate.getTime());
+
+      chartPeriodChunks.push({
+        label: g.label,
+        x1,
+        x2,
+        startKey: formatDateInputKey(new Date(periodStartMs)),
+        endKey: formatDateInputKey(new Date(periodEndMs)),
+        startMmr: periodStartMmr,
+        endMmr: periodEndMmr,
+        netGain: periodEndMmr - periodStartMmr,
+        wins: periodWins,
+        losses: periodLosses,
+        totalGames: periodGames,
+        winrate: periodGames > 0 ? ((periodWins / periodGames) * 100).toFixed(1) : "0.0",
+        labelEl: null
+      });
+    }
+  }
+
+  const mmrValues = nodes.map(n => n.mmr);
   const minMmr = Math.min(...mmrValues);
   const maxMmr = Math.max(...mmrValues);
-  const currentMmr = chartPoints[chartPoints.length - 1].mmr;
-  const startMmr = chartPoints[0].mmr;
-  const netGain = currentMmr - startMmr;
+  const startMmr = nodes[0].mmr;
+  const endMmr = nodes[nodes.length - 1].mmr;
+  const netGain = endMmr - startMmr;
 
   // Header Summary Pills
-  document.getElementById("chart-total-matches").textContent = numberFormatter.format(chartPoints.length);
   document.getElementById("chart-peak-mmr").textContent = numberFormatter.format(maxMmr);
   document.getElementById("chart-min-mmr").textContent = numberFormatter.format(minMmr);
-  
+
   const netEl = document.getElementById("chart-net-change");
   netEl.textContent = (netGain >= 0 ? `+${numberFormatter.format(netGain)}` : numberFormatter.format(netGain)) + " MMR";
-  netEl.className = `pill-value ${netGain >= 0 ? "val-positive" : "val-muted"}`;
+  netEl.className = `pill-value ${netGain >= 0 ? "val-positive" : "val-negative"}`;
 
-  // Date Labels in footer
-  document.getElementById("chart-start-date").textContent = formatDate(chartPoints[0].unixTime);
-  document.getElementById("chart-end-date").textContent = formatDate(chartPoints[chartPoints.length - 1].unixTime);
-
-  // Axis ranges rounded to nearest 500
-  const yMin = Math.max(0, Math.floor((minMmr - 100) / 500) * 500);
-  const yMax = Math.ceil((maxMmr + 100) / 500) * 500;
-
-  const plotW = CHART_VIEW_W - PAD_L - PAD_R;
-  const plotH = CHART_VIEW_H - PAD_T - PAD_B;
+  // Dynamic Y-axis step so zoomed ranges stay legible
+  const rawSpan = Math.max(1, maxMmr - minMmr);
+  const step = rawSpan <= 600 ? 100 : (rawSpan <= 1400 ? 250 : 500);
+  const yMin = Math.max(0, Math.floor((minMmr - step * 0.3) / step) * step);
+  const yMax = Math.ceil((maxMmr + step * 0.3) / step) * step;
+  const ySpan = Math.max(step, yMax - yMin);
+  const toY = mmr => PAD_T + (1 - (mmr - yMin) / ySpan) * plotH;
 
   // Draw Grid Lines & Labels
   const gridLinesGroup = document.getElementById("svg-grid-lines");
@@ -277,21 +722,17 @@ function renderMmrChart() {
   gridLinesGroup.innerHTML = "";
   gridLabelsGroup.innerHTML = "";
 
-  const step = 500;
   for (let val = yMin; val <= yMax; val += step) {
-    const yRatio = (val - yMin) / (yMax - yMin);
-    const yPos = PAD_T + (1 - yRatio) * plotH;
+    const yPos = toY(val);
 
-    // Grid Line
     const line = document.createElementNS("http://www.w3.org/2000/svg", "line");
     line.setAttribute("class", "svg-grid-line");
     line.setAttribute("x1", PAD_L);
     line.setAttribute("y1", yPos);
-    line.setAttribute("x2", CHART_VIEW_W - PAD_R);
+    line.setAttribute("x2", chartViewW - PAD_R);
     line.setAttribute("y2", yPos);
     gridLinesGroup.appendChild(line);
 
-    // Label
     const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
     text.setAttribute("class", "svg-grid-text");
     text.setAttribute("x", PAD_L - 8);
@@ -300,23 +741,159 @@ function renderMmrChart() {
     gridLabelsGroup.appendChild(text);
   }
 
-  // Calculate coordinates for points
-  chartPoints.forEach((pt, i) => {
-    pt.x = PAD_L + (i / (chartPoints.length - 1)) * plotW;
-    pt.y = PAD_T + (1 - (pt.mmr - yMin) / (yMax - yMin)) * plotH;
+  // Assign Y coordinates to day points
+  visibleDays.forEach(d => {
+    d.y = toY(d.mmr);
   });
 
-  // Construct SVG Path strings
-  let pathD = `M ${chartPoints[0].x.toFixed(1)} ${chartPoints[0].y.toFixed(1)}`;
-  for (let i = 1; i < chartPoints.length; i++) {
-    pathD += ` L ${chartPoints[i].x.toFixed(1)} ${chartPoints[i].y.toFixed(1)}`;
+  // Render subtle area fill & colored line segments
+  const segGroup = document.getElementById("svg-chart-segments");
+  segGroup.innerHTML = "";
+  const segFragment = document.createDocumentFragment();
+
+  const baselineY = PAD_T + plotH;
+  const plotRight = chartViewW - PAD_R;
+  chartYBounds = { baselineY, plotRight };
+
+  const idleHighlightEl = document.getElementById("svg-idle-highlight");
+  if (idleHighlightEl) {
+    idleHighlightEl.setAttribute("y", PAD_T);
+    idleHighlightEl.setAttribute("height", Math.max(0, plotH));
+  }
+  const dragZoomEl = document.getElementById("svg-drag-zoom");
+  if (dragZoomEl) {
+    dragZoomEl.setAttribute("y", PAD_T);
+    dragZoomEl.setAttribute("height", Math.max(0, plotH));
+  }
+  const crosshairVEl = document.getElementById("svg-crosshair-v");
+  if (crosshairVEl) {
+    crosshairVEl.setAttribute("y1", PAD_T);
+    crosshairVEl.setAttribute("y2", baselineY);
   }
 
-  const baselineY = (PAD_T + plotH).toFixed(1);
-  const areaD = `${pathD} L ${chartPoints[chartPoints.length - 1].x.toFixed(1)} ${baselineY} L ${chartPoints[0].x.toFixed(1)} ${baselineY} Z`;
+  // Render Year / Month divider lines and axis labels
+  const periodsGroup = document.getElementById("svg-chart-periods");
+  if (periodsGroup) {
+    periodsGroup.innerHTML = "";
+    if (chartPeriodChunks.length > 0) {
+      const pFrag = document.createDocumentFragment();
+      for (const chunk of chartPeriodChunks) {
+        if (chunk.x1 > PAD_L + 1) {
+          const divLine = document.createElementNS("http://www.w3.org/2000/svg", "line");
+          divLine.setAttribute("class", "svg-period-divider");
+          divLine.setAttribute("x1", chunk.x1.toFixed(1));
+          divLine.setAttribute("y1", PAD_T);
+          divLine.setAttribute("x2", chunk.x1.toFixed(1));
+          divLine.setAttribute("y2", baselineY.toFixed(1));
+          pFrag.appendChild(divLine);
+        }
 
-  document.getElementById("svg-chart-line").setAttribute("d", pathD);
+        if (chunk.x2 - chunk.x1 >= 22) {
+          const labelEl = document.createElementNS("http://www.w3.org/2000/svg", "text");
+          labelEl.setAttribute("class", "svg-period-label");
+          labelEl.setAttribute("x", ((chunk.x1 + chunk.x2) / 2).toFixed(1));
+          labelEl.setAttribute("y", (baselineY + 18).toFixed(1));
+          labelEl.textContent = chunk.label;
+          chunk.labelEl = labelEl;
+          pFrag.appendChild(labelEl);
+        }
+      }
+      periodsGroup.appendChild(pFrag);
+    }
+  }
+
+  let areaD = "";
+
+  if (segments.length > 0) {
+    areaD = `M ${segments[0].x1.toFixed(1)} ${toY(segments[0].m1).toFixed(1)}`;
+    for (const seg of segments) {
+      const y1 = toY(seg.m1);
+      const y2 = toY(seg.m2);
+      areaD += ` L ${seg.x2.toFixed(1)} ${y2.toFixed(1)}`;
+
+      const lineEl = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      lineEl.setAttribute("class", `svg-chart-seg svg-seg-${seg.type}`);
+      lineEl.setAttribute("x1", seg.x1.toFixed(1));
+      lineEl.setAttribute("y1", y1.toFixed(1));
+      lineEl.setAttribute("x2", seg.x2.toFixed(1));
+      lineEl.setAttribute("y2", y2.toFixed(1));
+      segFragment.appendChild(lineEl);
+
+      if (seg.type === "idle") {
+        chartIdleGaps.push({
+          x1: seg.x1,
+          y1,
+          x2: seg.x2,
+          y2,
+          startMs: seg.trueStartMs,
+          endMs: seg.trueEndMs,
+          unplayedDays: seg.unplayedDays,
+          el: lineEl
+        });
+      }
+    }
+    areaD += ` L ${segments[segments.length - 1].x2.toFixed(1)} ${baselineY.toFixed(1)} L ${segments[0].x1.toFixed(1)} ${baselineY.toFixed(1)} Z`;
+  }
+  segGroup.appendChild(segFragment);
   document.getElementById("svg-chart-area").setAttribute("d", areaD);
+
+  // Render daily volume lines from bottom X-axis (longer = more matches played that day)
+  const volGroup = document.getElementById("svg-chart-volume");
+  volGroup.innerHTML = "";
+  const volFragment = document.createDocumentFragment();
+
+  const maxGames = Math.max(1, ...visibleDays.map(d => d.totalGames));
+  const maxBarH = plotH * 0.22;
+
+  for (const d of visibleDays) {
+    const barH = Math.max(4, (d.totalGames / maxGames) * maxBarH);
+    const dayGroup = document.createElementNS("http://www.w3.org/2000/svg", "g");
+    dayGroup.setAttribute("class", "svg-vol-day");
+    const xStr = d.x.toFixed(1);
+    const matches = d.matches || [];
+    const sliceH = barH / Math.max(1, matches.length);
+
+    for (let i = 0; i < matches.length; ) {
+      const isWin = Boolean(matches[i].gc && matches[i].gc.win);
+      let end = i;
+      while (end + 1 < matches.length && Boolean(matches[end + 1].gc && matches[end + 1].gc.win) === isWin) {
+        end++;
+      }
+      const segEl = document.createElementNS("http://www.w3.org/2000/svg", "line");
+      segEl.setAttribute("class", `svg-vol-seg svg-vol-${isWin ? "win" : "loss"}`);
+      segEl.setAttribute("x1", xStr);
+      segEl.setAttribute("y1", (baselineY - i * sliceH).toFixed(2));
+      segEl.setAttribute("x2", xStr);
+      segEl.setAttribute("y2", (baselineY - (end + 1) * sliceH).toFixed(2));
+      dayGroup.appendChild(segEl);
+      i = end + 1;
+    }
+
+    d.volEl = dayGroup;
+    volFragment.appendChild(dayGroup);
+  }
+  volGroup.appendChild(volFragment);
+
+  // Render crisp aspect-compensated day dots (Green = net win, Red = net loss, Blue = draw)
+  const dotsGroup = document.getElementById("svg-chart-dots");
+  dotsGroup.innerHTML = "";
+  const dotsFragment = document.createDocumentFragment();
+
+  const { scaleX, scaleY } = getSvgPixelScales();
+  const dotRx = (2.6 / scaleX).toFixed(2);
+  const dotRy = (2.6 / scaleY).toFixed(2);
+
+  for (const d of visibleDays) {
+    const dotEl = document.createElementNS("http://www.w3.org/2000/svg", "ellipse");
+    const dotTone = d.hasCal ? "cal" : d.outcome;
+    dotEl.setAttribute("class", `svg-day-dot svg-dot-${dotTone}`);
+    dotEl.setAttribute("cx", d.x.toFixed(1));
+    dotEl.setAttribute("cy", d.y.toFixed(1));
+    dotEl.setAttribute("rx", dotRx);
+    dotEl.setAttribute("ry", dotRy);
+    dotsFragment.appendChild(dotEl);
+  }
+  dotsGroup.appendChild(dotsFragment);
 }
 
 /* ==========================================================================
@@ -444,18 +1021,612 @@ function renderTopHeroes() {
    ========================================================================== */
 function setupChartEventListeners() {
   const chartWrapper = document.getElementById("chart-container");
-  const crosshair = document.getElementById("svg-crosshair");
+  const crosshairV = document.getElementById("svg-crosshair-v");
   const activeDot = document.getElementById("svg-active-dot");
+  const idleHighlight = document.getElementById("svg-idle-highlight");
+  const dragZoomRect = document.getElementById("svg-drag-zoom");
   const tooltip = document.getElementById("chart-tooltip");
+  let activeHoveredGap = null;
+  let activeHoveredPeriod = null;
+  let activeHoveredDay = null;
+  let frozenDay = null;
+  let zoomHistory = [];
+  let dragState = null;
+  let suppressNextClick = false;
 
-  chartWrapper.addEventListener("mousemove", (e) => {
+  function setFrozenState(day) {
+    frozenDay = day;
+    const isFrozen = Boolean(day);
+    crosshairV?.classList.toggle("frozen", isFrozen);
+    tooltip?.classList.toggle("frozen", isFrozen);
+  }
+
+  function clearIdleHighlight() {
+    if (activeHoveredGap?.el) {
+      activeHoveredGap.el.classList.remove("hovered");
+    }
+    activeHoveredGap = null;
+  }
+
+  function clearActiveDayHighlight() {
+    activeDot.classList.add("hidden");
+    if (activeHoveredDay?.volEl) {
+      activeHoveredDay.volEl.classList.remove("active");
+    }
+    activeHoveredDay = null;
+  }
+
+  function clearPeriodHighlight() {
+    idleHighlight?.classList.add("hidden");
+    idleHighlight?.classList.remove("period");
+    if (activeHoveredPeriod?.labelEl) {
+      activeHoveredPeriod.labelEl.classList.remove("active");
+    }
+    activeHoveredPeriod = null;
+    chartWrapper.style.cursor = "";
+  }
+
+  function clearAllChunkHighlights() {
+    clearIdleHighlight();
+    clearPeriodHighlight();
+  }
+
+  function hideCrosshairs() {
+    crosshairV?.classList.add("hidden");
+  }
+
+  // Time Range Selector Tabs & Custom Date Inputs
+  const startInput = document.getElementById("chart-date-start");
+  const endInput = document.getElementById("chart-date-end");
+
+  function showChartTooltip(html) {
+    if (!tooltip) return;
+    tooltip.innerHTML = html;
+    tooltip.classList.remove("hidden");
+  }
+
+  function showIdleChartTooltip() {
+    showChartTooltip(`
+      <div class="chart-tip-card chart-tip-idle">
+        <div class="chart-tip-top">
+          <span class="chart-tip-label">Hover for details</span>
+        </div>
+        <div class="chart-tip-sub">
+          <span>Drag to select range</span>
+          <span class="chart-tip-sep">&bull;</span>
+          <span>Double-click to reset</span>
+        </div>
+      </div>
+    `);
+  }
+
+  function resetChartHoverUi() {
+    setFrozenState(null);
+    hideCrosshairs();
+    clearActiveDayHighlight();
+    clearAllChunkHighlights();
+    showIdleChartTooltip();
+  }
+
+  showIdleChartTooltip();
+
+  document.querySelectorAll(".chart-range-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const range = btn.dataset.range || "ALL";
+      if (range === activeChartRange) return;
+
+      zoomHistory = [];
+      activeChartRange = range;
+      document.querySelectorAll(".chart-range-btn").forEach(b => b.classList.toggle("active", b === btn));
+
+      resetChartHoverUi();
+      renderMmrChart();
+    });
+  });
+
+  function pushZoomHistory() {
+    if (!startInput || !endInput) return;
+    zoomHistory.push({
+      range: activeChartRange,
+      startKey: startInput.value,
+      endKey: endInput.value
+    });
+    if (zoomHistory.length > 20) zoomHistory.shift();
+  }
+
+  function applyZoomWindow(startKey, endKey) {
+    if (!startInput || !endInput) return;
+    startInput.value = startKey;
+    endInput.value = endKey;
+    syncSegmentedDateFromPicker(startInput);
+    syncSegmentedDateFromPicker(endInput);
+    handleCustomDateChange(true);
+  }
+
+  function stepOutOrResetZoom(resetAll) {
+    if (resetAll || zoomHistory.length === 0) {
+      zoomHistory = [];
+      if (activeChartRange !== "ALL") {
+        activeChartRange = "ALL";
+        resetChartHoverUi();
+        renderMmrChart();
+      }
+      return;
+    }
+    const prev = zoomHistory.pop();
+    if (prev.range && prev.range !== "CUSTOM") {
+      activeChartRange = prev.range;
+      resetChartHoverUi();
+      renderMmrChart();
+    } else if (prev.startKey && prev.endKey) {
+      applyZoomWindow(prev.startKey, prev.endKey);
+    }
+  }
+
+  const handleCustomDateChange = (changedStart) => {
+    if (!startInput || !endInput) return;
+    let sMs = parseLocalDateInput(startInput.value);
+    let eMs = parseLocalDateInput(endInput.value);
+    if (sMs != null && eMs != null && sMs > eMs) {
+      if (changedStart) {
+        endInput.value = startInput.value;
+        syncSegmentedDateFromPicker(endInput);
+        eMs = sMs;
+      } else {
+        startInput.value = endInput.value;
+        syncSegmentedDateFromPicker(startInput);
+        sMs = eMs;
+      }
+    }
+    customStartDayMs = sMs;
+    customEndDayMs = eMs;
+
+    let matchedPreset = null;
+    if (cachedDailyTimeline && cachedDailyTimeline.length > 0) {
+      for (const preset of ["1M", "3M", "6M", "1Y", "ALL"]) {
+        const w = getPresetDateWindow(preset, cachedDailyTimeline);
+        if (startInput.value === w.startKey && endInput.value === w.endKey) {
+          matchedPreset = preset;
+          break;
+        }
+      }
+    }
+    activeChartRange = matchedPreset || "CUSTOM";
+    resetChartHoverUi();
+    renderMmrChart();
+  };
+
+  function setupSegmentedDateGroup(groupId, onDateCommit) {
+    const groupEl = document.getElementById(groupId);
+    if (!groupEl) return;
+    const picker = groupEl.querySelector(".date-native-picker");
+    const dayEl = groupEl.querySelector('[data-part="day"]');
+    const monthEl = groupEl.querySelector('[data-part="month"]');
+    const yearEl = groupEl.querySelector('[data-part="year"]');
+    const calBtn = groupEl.querySelector(".date-cal-btn");
+    const segs = [dayEl, monthEl, yearEl];
+    if (!picker || segs.some(s => !s)) return;
+
+    const clampAndCommit = (targetDate, keepFocusSeg) => {
+      let ms = targetDate.getTime();
+      const minMs = parseLocalDateInput(picker.min);
+      const maxMs = parseLocalDateInput(picker.max);
+      if (minMs != null && ms < minMs) ms = minMs;
+      if (maxMs != null && ms > maxMs) ms = maxMs;
+
+      const finalKey = formatDateInputKey(new Date(ms));
+      if (picker.value !== finalKey) {
+        picker.value = finalKey;
+        syncSegmentedDateFromPicker(picker);
+        onDateCommit();
+      } else {
+        syncSegmentedDateFromPicker(picker);
+      }
+      if (keepFocusSeg && document.activeElement === keepFocusSeg) {
+        keepFocusSeg.select();
+      }
+    };
+
+    const commitFromTyped = (restoreOnIncomplete, keepFocusSeg) => {
+      const yStr = yearEl.value.trim();
+      const d = parseInt(dayEl.value, 10);
+      const m = parseInt(monthEl.value, 10);
+      const y = parseInt(yStr, 10);
+      if (Number.isNaN(d) || Number.isNaN(m) || Number.isNaN(y) || yStr.length < 4) {
+        if (restoreOnIncomplete) syncSegmentedDateFromPicker(picker);
+        return false;
+      }
+      const clampedM = Math.max(1, Math.min(12, m));
+      const maxD = new Date(y, clampedM, 0).getDate();
+      const clampedD = Math.max(1, Math.min(maxD, d));
+      clampAndCommit(new Date(y, clampedM - 1, clampedD), keepFocusSeg);
+      return true;
+    };
+
+    const stepSegment = (segEl, dir) => {
+      if (dayEl.value && monthEl.value && yearEl.value.length === 4) {
+        commitFromTyped(false, null);
+      }
+      const baseMs = parseLocalDateInput(picker.value) ?? Date.now();
+      const cur = new Date(baseMs);
+      const part = segEl.dataset.part;
+      let next;
+      if (part === "day") {
+        next = new Date(cur.getFullYear(), cur.getMonth(), cur.getDate() + dir);
+      } else if (part === "month") {
+        next = subtractCalendarMonths(cur, -dir);
+      } else {
+        next = subtractCalendarMonths(cur, -dir * 12);
+      }
+      clampAndCommit(next, segEl);
+    };
+
+    segs.forEach((seg, idx) => {
+      let justFocused = false;
+      seg._stepDateSegment = (dir) => stepSegment(seg, dir);
+
+      seg.addEventListener("focus", () => {
+        justFocused = true;
+        seg.select();
+      });
+
+      seg.addEventListener("mouseup", (e) => {
+        if (justFocused) {
+          e.preventDefault();
+          justFocused = false;
+          seg.select();
+        }
+      });
+
+      seg.addEventListener("keydown", (e) => {
+        justFocused = false;
+        if (e.key === "ArrowUp") {
+          e.preventDefault();
+          stepSegment(seg, 1);
+        } else if (e.key === "ArrowDown") {
+          e.preventDefault();
+          stepSegment(seg, -1);
+        } else if (e.key === "Escape") {
+          e.preventDefault();
+          seg.blur();
+        } else if (e.key === "ArrowLeft") {
+          const allSelected = seg.selectionStart === 0 && seg.selectionEnd === seg.value.length;
+          if ((seg.selectionStart === 0 || allSelected) && idx > 0) {
+            e.preventDefault();
+            segs[idx - 1].focus();
+            segs[idx - 1].select();
+          }
+        } else if (e.key === "ArrowRight" || e.key === "/") {
+          const allSelected = seg.selectionStart === 0 && seg.selectionEnd === seg.value.length;
+          if ((e.key === "/" || seg.selectionEnd === seg.value.length || allSelected) && idx < segs.length - 1) {
+            e.preventDefault();
+            commitFromTyped(false, null);
+            segs[idx + 1].focus();
+            segs[idx + 1].select();
+          }
+        } else if (e.key === "Enter") {
+          e.preventDefault();
+          commitFromTyped(true, seg);
+        }
+      });
+
+      seg.addEventListener("input", () => {
+        const digits = seg.value.replace(/\D/g, "");
+        if (seg.value !== digits) seg.value = digits;
+        if (digits.length === seg.maxLength) {
+          const nextSeg = idx < segs.length - 1 ? segs[idx + 1] : null;
+          commitFromTyped(false, nextSeg ? null : seg);
+          if (nextSeg) {
+            nextSeg.focus();
+            nextSeg.select();
+          }
+        }
+      });
+
+      seg.addEventListener("blur", () => {
+        justFocused = false;
+        commitFromTyped(true, null);
+      });
+    });
+
+    let isPickerOpen = false;
+    let sawPointerDown = false;
+    let focusResetTimer = null;
+
+    const resetPickerOpen = () => {
+      clearTimeout(focusResetTimer);
+      isPickerOpen = false;
+    };
+
+    calBtn?.addEventListener("pointerdown", () => {
+      sawPointerDown = true;
+    });
+
+    calBtn?.addEventListener("click", () => {
+      const hadPointerDown = sawPointerDown;
+      sawPointerDown = false;
+      clearTimeout(focusResetTimer);
+
+      if (!hadPointerDown || isPickerOpen) {
+        isPickerOpen = false;
+        return;
+      }
+
+      if (typeof picker.showPicker === "function") {
+        try {
+          picker.showPicker();
+          isPickerOpen = true;
+        } catch {
+          isPickerOpen = false;
+        }
+      } else {
+        picker.focus();
+        picker.click();
+        isPickerOpen = true;
+      }
+    });
+
+    document.addEventListener("pointerdown", (e) => {
+      if (isPickerOpen && calBtn && !calBtn.contains(e.target)) {
+        resetPickerOpen();
+      }
+    });
+
+    window.addEventListener("focus", () => {
+      if (!isPickerOpen) return;
+      clearTimeout(focusResetTimer);
+      focusResetTimer = setTimeout(() => {
+        isPickerOpen = false;
+      }, 100);
+    });
+
+    document.addEventListener("focusin", (e) => {
+      if (isPickerOpen && e.target !== calBtn && e.target !== picker) {
+        resetPickerOpen();
+      }
+    });
+
+    picker.addEventListener("change", () => {
+      resetPickerOpen();
+      syncSegmentedDateFromPicker(picker);
+      onDateCommit();
+    });
+  }
+
+  setupSegmentedDateGroup("chart-date-start-group", () => handleCustomDateChange(true));
+  setupSegmentedDateGroup("chart-date-end-group", () => handleCustomDateChange(false));
+
+  // Scroll anywhere on the page while a date segment stays focused
+  let dateWheelAcc = 0;
+  let dateWheelResetTimer = null;
+  document.addEventListener("wheel", (e) => {
+    const active = document.activeElement;
+    if (!active || !active.classList?.contains("date-seg") || typeof active._stepDateSegment !== "function") {
+      return;
+    }
+    e.preventDefault();
+    dateWheelAcc += e.deltaY;
+    clearTimeout(dateWheelResetTimer);
+    dateWheelResetTimer = setTimeout(() => { dateWheelAcc = 0; }, 180);
+
+    if (Math.abs(dateWheelAcc) >= 35) {
+      const dir = dateWheelAcc < 0 ? 1 : -1;
+      dateWheelAcc = 0;
+      active._stepDateSegment(dir);
+    }
+  }, { passive: false });
+
+  function getDragSelection(state) {
+    const plotRight = chartYBounds ? chartYBounds.plotRight : chartViewW - PAD_R;
+    let xLo = Math.min(state.startX, state.currX);
+    let xHi = Math.max(state.startX, state.currX);
+    if (xLo <= PAD_L + 5) xLo = PAD_L;
+    if (xHi >= plotRight - 5) xHi = plotRight;
+    const spanned = chartPoints.filter(p => p.x >= xLo - 3 && p.x <= xHi + 3);
+    return { xLo, xHi, spanned };
+  }
+
+  chartWrapper.addEventListener("mousedown", (e) => {
+    if (e.button !== 0 || !chartPoints || chartPoints.length < 2) return;
+    const svgEl = document.getElementById("mmr-svg");
+    const rect = (svgEl || chartWrapper).getBoundingClientRect();
+    const svgX = ((e.clientX - rect.left) / rect.width) * chartViewW;
+    const svgY = ((e.clientY - rect.top) / rect.height) * chartViewH;
+    const baselineY = chartYBounds ? chartYBounds.baselineY : chartViewH - PAD_B;
+    const plotRight = chartYBounds ? chartYBounds.plotRight : chartViewW - PAD_R;
+    if (svgY >= baselineY) return;
+
+    e.preventDefault();
+    const cx = Math.max(PAD_L, Math.min(svgX, plotRight));
+    dragState = { startX: cx, currX: cx, startClientX: e.clientX, active: false };
+  });
+
+  window.addEventListener("mousemove", (e) => {
+    if (!dragState) return;
+    const svgEl = document.getElementById("mmr-svg");
+    const rect = (svgEl || chartWrapper).getBoundingClientRect();
+    const plotRight = chartYBounds ? chartYBounds.plotRight : chartViewW - PAD_R;
+    const svgX = ((e.clientX - rect.left) / rect.width) * chartViewW;
+    dragState.currX = Math.max(PAD_L, Math.min(svgX, plotRight));
+
+    if (!dragState.active && Math.abs(e.clientX - dragState.startClientX) >= 8) {
+      dragState.active = true;
+      resetChartHoverUi();
+    }
+    if (!dragState.active || !dragZoomRect) return;
+
+    const { xLo, xHi, spanned } = getDragSelection(dragState);
+    dragZoomRect.setAttribute("x", xLo.toFixed(1));
+    dragZoomRect.setAttribute("width", Math.max(2, xHi - xLo).toFixed(1));
+    dragZoomRect.classList.remove("hidden");
+
+    if (spanned.length > 0) {
+      const s = spanned[0];
+      const f = spanned[spanned.length - 1];
+      showChartTooltip(`
+        <div class="chart-tip-card">
+          <div class="chart-tip-top">
+            <span class="chart-tip-mmr">Zoom Selection</span>
+            <span class="chart-tip-label">${spanned.length} ${spanned.length === 1 ? "day" : "days"}</span>
+          </div>
+          <div class="chart-tip-sub">
+            <span>${formatDate(s.unixTime)} &rarr; ${formatDate(f.unixTime)}</span>
+          </div>
+        </div>
+      `);
+    } else {
+      showIdleChartTooltip();
+    }
+  });
+
+  window.addEventListener("mouseup", () => {
+    if (!dragState) return;
+    const wasActive = dragState.active;
+    const { spanned } = getDragSelection(dragState);
+    dragState = null;
+    dragZoomRect?.classList.add("hidden");
+
+    if (!wasActive) return;
+    suppressNextClick = true;
+    setTimeout(() => { suppressNextClick = false; }, 0);
+
+    if (spanned.length >= 1) {
+      const sKey = spanned[0].key;
+      const eKey = spanned[spanned.length - 1].key;
+      if (!startInput || (sKey !== startInput.value || eKey !== endInput.value)) {
+        pushZoomHistory();
+        applyZoomWindow(sKey, eKey);
+      }
+    } else {
+      showIdleChartTooltip();
+    }
+  });
+
+  function updateChartHoverAt(clientX, clientY) {
     if (!chartPoints || chartPoints.length === 0) return;
 
-    const rect = chartWrapper.getBoundingClientRect();
-    const mouseX = e.clientX - rect.left;
-    const svgX = (mouseX / rect.width) * CHART_VIEW_W;
+    const svgEl = document.getElementById("mmr-svg");
+    const rect = (svgEl || chartWrapper).getBoundingClientRect();
+    const svgX = ((clientX - rect.left) / rect.width) * chartViewW;
+    const svgY = ((clientY - rect.top) / rect.height) * chartViewH;
 
-    // Find nearest point
+    const periodMode = getChartPeriodMode(chartPoints);
+    const isYearMode = periodMode === "year";
+    const isMonthMode = periodMode === "month";
+    const baselineY = chartYBounds ? chartYBounds.baselineY : chartViewH - PAD_B;
+    const plotRight = chartYBounds ? chartYBounds.plotRight : chartViewW - PAD_R;
+
+    // Hovering along the X-axis strip under the graph triggers Year/Month period highlighting
+    if (svgY >= baselineY) {
+      hideCrosshairs();
+      clearActiveDayHighlight();
+      clearIdleHighlight();
+
+      if (isYearMode || isMonthMode) {
+        let hoveredChunk = null;
+        for (const chunk of chartPeriodChunks) {
+          if (svgX >= chunk.x1 && svgX <= chunk.x2) {
+            hoveredChunk = chunk;
+            break;
+          }
+        }
+        if (!hoveredChunk && chartPeriodChunks.length > 0) {
+          hoveredChunk = svgX < chartPeriodChunks[0].x1
+            ? chartPeriodChunks[0]
+            : chartPeriodChunks[chartPeriodChunks.length - 1];
+        }
+
+        if (hoveredChunk) {
+          if (activeHoveredPeriod !== hoveredChunk) {
+            clearPeriodHighlight();
+            idleHighlight.classList.add("period");
+            idleHighlight.setAttribute("x", hoveredChunk.x1.toFixed(1));
+            idleHighlight.setAttribute("width", Math.max(1, hoveredChunk.x2 - hoveredChunk.x1).toFixed(1));
+            idleHighlight.classList.remove("hidden");
+            if (hoveredChunk.labelEl) hoveredChunk.labelEl.classList.add("active");
+            activeHoveredPeriod = hoveredChunk;
+            chartWrapper.style.cursor = "pointer";
+          }
+
+          const net = hoveredChunk.netGain;
+          const netStr = net > 0 ? `+${numberFormatter.format(net)}` : numberFormatter.format(net);
+          const netClass = net > 0 ? "val-positive" : (net < 0 ? "val-negative" : "chart-tip-neutral");
+          const gamesLabel = hoveredChunk.totalGames === 1 ? "1 Game" : `${hoveredChunk.totalGames} Games`;
+          const wrClass = Number(hoveredChunk.winrate) >= 50 ? "val-positive" : "val-negative";
+
+          showChartTooltip(`
+            <div class="chart-tip-card">
+              <div class="chart-tip-top">
+                <span class="chart-tip-label">${hoveredChunk.label}</span>
+                <div class="chart-tip-mmr-row">
+                  <span class="chart-tip-mmr">${numberFormatter.format(hoveredChunk.startMmr)} &rarr; ${numberFormatter.format(hoveredChunk.endMmr)}</span>
+                  <span class="chart-tip-delta ${netClass}">(${netStr})</span>
+                </div>
+              </div>
+              <div class="chart-tip-sub">
+                <span>${gamesLabel}</span>
+                <span class="chart-tip-sep">&bull;</span>
+                <span>${hoveredChunk.wins}W - ${hoveredChunk.losses}L</span>
+                <span class="chart-tip-sep">&bull;</span>
+                <span class="${wrClass}">${hoveredChunk.winrate}% WR</span>
+              </div>
+            </div>
+          `);
+        }
+      } else {
+        clearPeriodHighlight();
+        showIdleChartTooltip();
+      }
+      return;
+    }
+
+    clearPeriodHighlight();
+
+    // Update vertical full-height crosshair at cursor X
+    const cx = Math.max(PAD_L, Math.min(svgX, plotRight));
+    if (crosshairV) {
+      crosshairV.setAttribute("x1", cx.toFixed(1));
+      crosshairV.setAttribute("x2", cx.toFixed(1));
+      crosshairV.classList.remove("hidden");
+    }
+
+    // Check break lines when the vertical crosshair passes horizontally across [gap.x1, gap.x2]
+    let hoveredGap = null;
+    for (const gap of chartIdleGaps) {
+      const margin = Math.min(2.2, (gap.x2 - gap.x1) * 0.18);
+      if (svgX > gap.x1 + margin && svgX < gap.x2 - margin) {
+        hoveredGap = gap;
+        break;
+      }
+    }
+
+    if (hoveredGap) {
+      clearActiveDayHighlight();
+      if (activeHoveredGap !== hoveredGap) {
+        clearIdleHighlight();
+        hoveredGap.el.classList.add("hovered");
+        activeHoveredGap = hoveredGap;
+      }
+
+      const durLabel = formatGapDuration(hoveredGap.unplayedDays);
+
+      showChartTooltip(`
+        <div class="chart-tip-card">
+          <div class="chart-tip-top">
+            <span class="chart-tip-mmr">Break</span>
+            <span class="chart-tip-label">${durLabel}</span>
+          </div>
+          <div class="chart-tip-sub">
+            <span>${formatDate(hoveredGap.startMs / 1000)} &rarr; ${formatDate(hoveredGap.endMs / 1000)}</span>
+          </div>
+        </div>
+      `);
+      return;
+    }
+
+    clearIdleHighlight();
+
+    // Find nearest played day along X
     let nearest = chartPoints[0];
     let minDiff = Math.abs(chartPoints[0].x - svgX);
 
@@ -467,41 +1638,148 @@ function setupChartEventListeners() {
       }
     }
 
-    // Update crosshair & dot
-    crosshair.setAttribute("x1", nearest.x);
-    crosshair.setAttribute("x2", nearest.x);
-    crosshair.classList.remove("hidden");
+    // Color active dot to match calibration status or day outcome (win / loss / draw)
+    const outcomeColors = { win: "#34d399", loss: "#f87171", draw: "#cbd5e1" };
+    activeDot.style.stroke = nearest.hasCal ? "#d4a72c" : (outcomeColors[nearest.outcome] || "#cbd5e1");
 
+    const { scaleX, scaleY } = getSvgPixelScales();
+    activeDot.setAttribute("rx", (4.5 / scaleX).toFixed(2));
+    activeDot.setAttribute("ry", (4.5 / scaleY).toFixed(2));
     activeDot.setAttribute("cx", nearest.x);
     activeDot.setAttribute("cy", nearest.y);
     activeDot.classList.remove("hidden");
 
-    // Tooltip content
-    const hero = heroesMap[nearest.heroId] || { localized_name: `Hero ${nearest.heroId}`, img: "" };
-    const heroImg = hero.img ? `${STEAM_CDN}${hero.img}` : "";
-    const changeStr = nearest.change > 0 ? `+${nearest.change}` : `${nearest.change}`;
-    const changeClass = nearest.change > 0 ? "val-positive" : "val-muted";
+    if (activeHoveredDay !== nearest) {
+      if (activeHoveredDay?.volEl) {
+        activeHoveredDay.volEl.classList.remove("active");
+      }
+      if (nearest.volEl) {
+        nearest.volEl.classList.add("active");
+      }
+      activeHoveredDay = nearest;
+    }
 
-    tooltip.innerHTML = `
-      <div class="chart-tip-row">
-        ${heroImg ? `<img class="chart-tip-hero-img" src="${heroImg}" alt="${hero.localized_name}">` : ""}
-        <div>
-          <div><strong class="chart-tip-mmr">${numberFormatter.format(nearest.mmr)} MMR</strong> <span class="${changeClass}">(${changeStr})</span></div>
-          <div class="chart-tip-date">${formatDate(nearest.unixTime)} &bull; ${hero.localized_name}</div>
+    // Daily Tooltip content
+    let primaryLineHtml;
+    if (nearest.isPureCal) {
+      primaryLineHtml = `<span class="chart-tip-mmr calibration-text">Calibration</span>`;
+    } else {
+      const ch = nearest.dailyNetChange || 0;
+      const changeStr = ch > 0 ? `+${ch}` : `${ch}`;
+      const changeClass = ch > 0 ? "val-positive" : (ch < 0 ? "val-negative" : "chart-tip-neutral");
+      primaryLineHtml = `<span class="chart-tip-mmr">${numberFormatter.format(nearest.mmr)} MMR</span><span class="chart-tip-delta ${changeClass}">${changeStr}</span>`;
+    }
+
+    const gamesLabel = nearest.totalGames === 1 ? "1 Game" : `${nearest.totalGames} Games`;
+    const recordClass = nearest.outcome === "win" ? "val-positive" : (nearest.outcome === "loss" ? "val-negative" : "chart-tip-neutral");
+
+    showChartTooltip(`
+      <div class="chart-tip-card">
+        <div class="chart-tip-top">
+          <div class="chart-tip-mmr-row">${primaryLineHtml}</div>
+          <span class="chart-tip-label">${formatDate(nearest.unixTime)}</span>
+        </div>
+        <div class="chart-tip-sub">
+          <span>${gamesLabel}</span>
+          <span class="chart-tip-sep">&bull;</span>
+          <span class="${recordClass}">${nearest.wins}W - ${nearest.losses}L</span>
         </div>
       </div>
-    `;
+    `);
+  }
 
-    tooltip.style.left = `${e.clientX + 14}px`;
-    tooltip.style.top = `${e.clientY - 20}px`;
-    tooltip.classList.remove("hidden");
+  chartWrapper.addEventListener("mousemove", (e) => {
+    if (dragState?.active || frozenDay) return;
+    updateChartHoverAt(e.clientX, e.clientY);
+  });
+
+  chartWrapper.addEventListener("click", (e) => {
+    if (suppressNextClick) return;
+    if (activeHoveredPeriod) {
+      pushZoomHistory();
+      applyZoomWindow(activeHoveredPeriod.startKey, activeHoveredPeriod.endKey);
+      return;
+    }
+    const svgEl = document.getElementById("mmr-svg");
+    const rect = (svgEl || chartWrapper).getBoundingClientRect();
+    const svgY = ((e.clientY - rect.top) / rect.height) * chartViewH;
+    const baselineY = chartYBounds ? chartYBounds.baselineY : chartViewH - PAD_B;
+    if (svgY >= baselineY) return;
+
+    if (frozenDay) {
+      setFrozenState(null);
+      updateChartHoverAt(e.clientX, e.clientY);
+    } else if (activeHoveredDay) {
+      setFrozenState(activeHoveredDay);
+      if (crosshairV) {
+        crosshairV.setAttribute("x1", activeHoveredDay.x.toFixed(1));
+        crosshairV.setAttribute("x2", activeHoveredDay.x.toFixed(1));
+      }
+    }
+  });
+
+  chartWrapper.addEventListener("dblclick", (e) => {
+    const svgEl = document.getElementById("mmr-svg");
+    const rect = (svgEl || chartWrapper).getBoundingClientRect();
+    const svgY = ((e.clientY - rect.top) / rect.height) * chartViewH;
+    const baselineY = chartYBounds ? chartYBounds.baselineY : chartViewH - PAD_B;
+    if (svgY < baselineY) {
+      if (frozenDay) {
+        setFrozenState(null);
+      }
+      if (activeChartRange === "ALL") {
+        updateChartHoverAt(e.clientX, e.clientY);
+      } else {
+        stepOutOrResetZoom(true);
+      }
+    }
+  });
+
+  document.addEventListener("keydown", (e) => {
+    const tag = document.activeElement?.tagName;
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+    if (e.key === "Escape" && frozenDay) {
+      e.preventDefault();
+      setFrozenState(null);
+      if (!chartWrapper.matches(":hover")) {
+        resetChartHoverUi();
+      }
+      return;
+    }
+    if ((e.key === "Escape" || e.key === "Backspace") && (chartWrapper.matches(":hover") || zoomHistory.length > 0)) {
+      if (zoomHistory.length > 0 || activeChartRange !== "ALL") {
+        e.preventDefault();
+        stepOutOrResetZoom(false);
+      }
+    }
   });
 
   chartWrapper.addEventListener("mouseleave", () => {
-    crosshair.classList.add("hidden");
-    activeDot.classList.add("hidden");
-    tooltip.classList.add("hidden");
+    if (dragState?.active || frozenDay) return;
+    resetChartHoverUi();
   });
+
+  let resizeTimer = null;
+  const handleChartResize = () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      const svgEl = document.getElementById("mmr-svg");
+      const r = svgEl ? svgEl.getBoundingClientRect() : null;
+      if (!r || r.width <= 0 || r.height <= 0) return;
+      const nextW = Number(r.width.toFixed(2));
+      const nextH = Number(r.height.toFixed(2));
+      if (Math.abs(nextW - chartViewW) < 0.5 && Math.abs(nextH - chartViewH) < 0.5) return;
+
+      resetChartHoverUi();
+      renderMmrChart();
+    }, 100);
+  };
+
+  if (typeof ResizeObserver !== "undefined") {
+    new ResizeObserver(handleChartResize).observe(chartWrapper);
+  } else {
+    window.addEventListener("resize", handleChartResize);
+  }
 }
 
 function formatDate(unixTime) {

@@ -75,45 +75,79 @@
       <section id="mmr-chart-component" class="dashboard-card chart-card">
         <div class="card-header">
           <div class="card-header-titles">
-            <h2 class="card-title">MMR Over All Time</h2>
-            <span class="card-subtitle">Historical progression across <span id="chart-total-matches">0</span> recorded games</span>
+            <h2 class="card-title">MMR Graph</h2>
           </div>
-          <div class="chart-summary-pills">
-            <div class="summary-pill">
-              <span class="pill-label">Peak</span>
-              <span class="pill-value val-positive" id="chart-peak-mmr">—</span>
+          <div class="chart-header-controls">
+            <div class="chart-range-tabs" role="group" aria-label="Time Range">
+              <button type="button" class="chart-range-btn" data-range="1M">1M</button>
+              <button type="button" class="chart-range-btn" data-range="3M">3M</button>
+              <button type="button" class="chart-range-btn" data-range="6M">6M</button>
+              <button type="button" class="chart-range-btn" data-range="1Y">1Y</button>
+              <button type="button" class="chart-range-btn active" data-range="ALL">All</button>
             </div>
-            <div class="summary-pill">
-              <span class="pill-label">Lowest</span>
-              <span class="pill-value val-muted" id="chart-min-mmr">—</span>
+            <div id="chart-custom-range" class="chart-custom-range">
+              <div class="date-seg-group" id="chart-date-start-group" role="group" aria-label="Start date">
+                <input type="text" class="date-seg date-seg-2" data-part="day" inputmode="numeric" maxlength="2" aria-label="Start day" placeholder="DD">
+                <span class="date-seg-slash">/</span>
+                <input type="text" class="date-seg date-seg-2" data-part="month" inputmode="numeric" maxlength="2" aria-label="Start month" placeholder="MM">
+                <span class="date-seg-slash">/</span>
+                <input type="text" class="date-seg date-seg-4" data-part="year" inputmode="numeric" maxlength="4" aria-label="Start year" placeholder="YYYY">
+                <button type="button" class="date-cal-btn" aria-label="Open start calendar">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="11" rx="1.5"/><line x1="2" y1="6.5" x2="14" y2="6.5"/><line x1="5.5" y1="1.5" x2="5.5" y2="4"/><line x1="10.5" y1="1.5" x2="10.5" y2="4"/></svg>
+                </button>
+                <input type="date" id="chart-date-start" class="date-native-picker" aria-hidden="true" tabindex="-1">
+              </div>
+              <span class="chart-date-sep">&rarr;</span>
+              <div class="date-seg-group" id="chart-date-end-group" role="group" aria-label="End date">
+                <input type="text" class="date-seg date-seg-2" data-part="day" inputmode="numeric" maxlength="2" aria-label="End day" placeholder="DD">
+                <span class="date-seg-slash">/</span>
+                <input type="text" class="date-seg date-seg-2" data-part="month" inputmode="numeric" maxlength="2" aria-label="End month" placeholder="MM">
+                <span class="date-seg-slash">/</span>
+                <input type="text" class="date-seg date-seg-4" data-part="year" inputmode="numeric" maxlength="4" aria-label="End year" placeholder="YYYY">
+                <button type="button" class="date-cal-btn" aria-label="Open end calendar">
+                  <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="11" rx="1.5"/><line x1="2" y1="6.5" x2="14" y2="6.5"/><line x1="5.5" y1="1.5" x2="5.5" y2="4"/><line x1="10.5" y1="1.5" x2="10.5" y2="4"/></svg>
+                </button>
+                <input type="date" id="chart-date-end" class="date-native-picker" aria-hidden="true" tabindex="-1">
+              </div>
             </div>
-            <div class="summary-pill">
-              <span class="pill-label">Net Gain</span>
-              <span class="pill-value val-highlight" id="chart-net-change">—</span>
+            <div class="chart-summary-pills">
+              <div class="summary-pill">
+                <span class="pill-label">Peak</span>
+                <span class="pill-value val-positive" id="chart-peak-mmr">—</span>
+              </div>
+              <div class="summary-pill">
+                <span class="pill-label">Lowest</span>
+                <span class="pill-value val-muted" id="chart-min-mmr">—</span>
+              </div>
+              <div class="summary-pill">
+                <span class="pill-label">Net Gain</span>
+                <span class="pill-value val-highlight" id="chart-net-change">—</span>
+              </div>
             </div>
           </div>
         </div>
         <div class="card-body chart-body">
           <div class="chart-wrapper" id="chart-container">
-            <svg id="mmr-svg" class="mmr-chart-svg" viewBox="0 0 1000 320" preserveAspectRatio="none">
+            <div id="chart-tooltip" class="chart-info-box"></div>
+            <svg id="mmr-svg" class="mmr-chart-svg" viewBox="0 0 1000 480">
               <defs>
                 <linearGradient id="areaGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stop-color="#58a6ff" stop-opacity="0.32" />
-                  <stop offset="90%" stop-color="#58a6ff" stop-opacity="0.0" />
+                  <stop offset="0%" stop-color="#94a3b8" stop-opacity="0.14" />
+                  <stop offset="95%" stop-color="#94a3b8" stop-opacity="0.0" />
                 </linearGradient>
               </defs>
               <g id="svg-grid-lines"></g>
               <g id="svg-grid-labels"></g>
+              <g id="svg-chart-periods"></g>
               <path id="svg-chart-area" d="" fill="url(#areaGradient)" />
-              <path id="svg-chart-line" d="" fill="none" stroke="#58a6ff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-              <line id="svg-crosshair" class="chart-crosshair hidden" x1="0" y1="20" x2="0" y2="290" />
-              <circle id="svg-active-dot" class="chart-active-dot hidden" cx="0" cy="0" r="4.5" />
+              <rect id="svg-idle-highlight" class="chart-idle-highlight hidden" x="0" y="25" width="0" height="420" />
+              <rect id="svg-drag-zoom" class="chart-drag-zoom hidden" x="0" y="25" width="0" height="420" />
+              <g id="svg-chart-volume"></g>
+              <g id="svg-chart-segments"></g>
+              <g id="svg-chart-dots"></g>
+              <line id="svg-crosshair-v" class="chart-crosshair hidden" x1="0" y1="25" x2="0" y2="445" />
+              <ellipse id="svg-active-dot" class="chart-active-dot hidden" cx="0" cy="0" rx="4.5" ry="4.5" />
             </svg>
-          </div>
-          <div class="chart-footer">
-            <span id="chart-start-date" class="chart-footer-date">—</span>
-            <span class="chart-footer-hint">Hover along the chart curve to inspect individual matches</span>
-            <span id="chart-end-date" class="chart-footer-date">—</span>
           </div>
         </div>
       </section>
@@ -282,7 +316,6 @@
     </section>
 
     <!-- Floating Tooltips & Popovers -->
-    <div id="chart-tooltip" class="tooltip hidden"></div>
     <div id="tooltip" class="tooltip hidden"></div>
     <div id="player-card-popover" class="player-card-popover hidden"></div>
   </div>
