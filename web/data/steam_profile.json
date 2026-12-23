@@ -3,8 +3,8 @@
   "account_id": 1163162866,
   "steam_id_64": "76561199123428594",
   "profile_url": "https://steamcommunity.com/profiles/76561199123428594",
-  "card_name": "Rampage",
-  "card_description": "Uncommon Attack\n1 Energy\nDeal 8 damage. Increase this card\u0027s damage by 5 (8) this combat.",
-  "avatar_url": "https://avatars.fastly.steamstatic.com/1d17bd7dea7fd71eda43eced2338ce389dd0d8b1_full.jpg",
-  "updated_at": "2026-12-22 00:41:20 UTC"
+  "card_name": "Prepared",
+  "card_description": "Common Skill\n0 Energy\nDraw 1 (2) card(s). Discard 1 (2) card(s).",
+  "avatar_url": "https://avatars.fastly.steamstatic.com/d978eae047738c4f3a9c002355589ec4dbb19961_full.jpg",
+  "updated_at": "2026-12-23 00:41:27 UTC"
 }
