@@ -3,8 +3,8 @@
   "account_id": 1163162866,
   "steam_id_64": "76561199123428594",
   "profile_url": "https://steamcommunity.com/profiles/76561199123428594",
-  "card_name": "Blizzard",
-  "card_description": "Uncommon Attack\n1 Energy\nDeal damage equal to 2 (3) times the number of Frost Channeled this combat to ALL enemies.",
-  "avatar_url": "https://avatars.fastly.steamstatic.com/13748a9900a089f4d94bfd4d630372a9fbda50e5_full.jpg",
-  "updated_at": "2026-12-30 00:41:23 UTC"
+  "card_name": "Feed",
+  "card_description": "Rare Attack\n1 Energy\nDeal 10 (12) damage. If Fatal, raise your Max HP by 3 (4). Exhaust.",
+  "avatar_url": "https://avatars.akamai.steamstatic.com/b1a0b40ad01bf004e4d2803354b4c7b8d21d26b2_full.jpg",
+  "updated_at": "2026-12-31 00:41:26 UTC"
 }
