@@ -3,8 +3,8 @@
   "account_id": 1163162866,
   "steam_id_64": "76561199123428594",
   "profile_url": "https://steamcommunity.com/profiles/76561199123428594",
-  "card_name": "Feed",
-  "card_description": "Rare Attack\n1 Energy\nDeal 10 (12) damage. If Fatal, raise your Max HP by 3 (4). Exhaust.",
-  "avatar_url": "https://avatars.akamai.steamstatic.com/b1a0b40ad01bf004e4d2803354b4c7b8d21d26b2_full.jpg",
-  "updated_at": "2026-12-31 00:41:26 UTC"
+  "card_name": "Setup",
+  "card_description": "Uncommon Skill\n1 (0) Energy\nPut a card from your hand on top of your draw pile. It costs 0 until played.",
+  "avatar_url": "https://avatars.fastly.steamstatic.com/f49be73be022426dd4ec7f278f4e5f7786e5b7e5_full.jpg",
+  "updated_at": "2027-01-01 00:41:10 UTC"
 }
